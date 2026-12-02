@@ -2,6 +2,29 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.18.3] - 2026-12-02
+
+### Features
+- live run link in remote job (port from mobile)
+- sync push mirrors before dispatch
+- run Renovate on GitHub-hosted runners
+- run checks on GitHub-hosted runners with local fallback
+
+### Bug Fixes
+- serialize fallback checks against deploys
+
+### Maintenance
+- update dependencies
+- update default agents models
+- update devdependencies (non-major)
+- update typeorm stack
+- run full verification once as a dedicated final task
+- drop push_mirrors-sync step
+- extend CI wait window for hosted runner queue
+- fix workflow tool
+- use real MCP names in researcher example
+- remove dead exa/kagi MCP references
+
 ## [0.18.2] - 2026-11-04
 
 ### Maintenance
