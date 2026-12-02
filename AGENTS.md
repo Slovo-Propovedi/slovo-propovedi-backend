@@ -81,6 +81,7 @@ the exceptions — they are in English).
 - **Passwords via `bcrypt`** (10 rounds). **Auth via JWT** — own `AuthGuard`, payload `{ id, email }`;
   no Passport. No global auth guard — protection is per-route. The only global guard is
   `ThrottlerGuard` (rate limiting; see `docs/modules/auth.md`).
+- **Dependency install scripts are blocked by default** — `package.json` → `allowScripts` is the review record (`npm install-scripts ls`). Approved: `bcrypt`, `esbuild`, `@parcel/watcher` (native builds). Explicitly denied (`false`): `@scarf/scarf` (telemetry from `swagger-ui-dist`), `@swc/core`, `unrs-resolver` (their postinstall is only a fallback — platform binaries ship as optional deps).
 - **Parse, don't validate** at the boundary: `@nestjs/zod` rejects unknown keys; generated schemas are
   the single source of truth, extended/overridden with `.extend(...)` where needed (never rewritten).
 - **Generated code is a contract.** `src/generated/index.ts` is **never hand-edited** — only
