@@ -381,15 +381,19 @@ export class SermonService {
       });
 
       if (offsetMode) {
-        // Offset pagination: skip/take over the same join-free page query.
-        // count is the TOTAL number of matching sermons (same cheap getCount
-        // as the full fetch), and there is no cursor — the client pages by
-        // number.
+        // Offset pagination over the same page query. LIMIT/OFFSET, not
+        // skip/take: the cover leftJoinAndSelect makes TypeORM run the
+        // distinct-alias subquery for skip/take, which splits the raw dotted
+        // ORDER BY expressions (date_trunc…, LOWER(…)) at the dot and throws
+        // `alias … was not found`. The cover join is single-valued, so plain
+        // LIMIT/OFFSET cannot multiply rows. count is the TOTAL number of
+        // matching sermons (same cheap getCount as the full fetch), and there
+        // is no cursor — the client pages by number.
         const effectivePage = page ?? 1;
         const effectiveLimit = limit ?? DEFAULT_PAGE_LIMIT;
         pageQueryBuilder
-          .skip((effectivePage - 1) * effectiveLimit)
-          .take(effectiveLimit);
+          .offset((effectivePage - 1) * effectiveLimit)
+          .limit(effectiveLimit);
         const sermons = await pageQueryBuilder.getMany();
         const count = await this.countSermons(tsquery);
         const graph = await this.assembleSermonGraph(sermons);
@@ -445,7 +449,11 @@ export class SermonService {
         );
       }
 
-      pageQueryBuilder.take(take + 1);
+      // Same reason as the offset path: LIMIT keeps the query out of the
+      // distinct-alias wrapper, which cannot parse the raw dotted ORDER BY
+      // expressions. One row per sermon still holds — the only eager join is
+      // the single-valued cover and rank is selected for getRawAndEntities.
+      pageQueryBuilder.limit(take + 1);
 
       // The search path selects the rank expression (for the composite cursor)
       // and reads it back from the raw rows; the no-search path needs no extra

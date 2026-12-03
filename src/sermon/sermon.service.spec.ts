@@ -447,6 +447,8 @@ describe('SermonService', () => {
       where: jest.fn(),
       andWhere: jest.fn(),
       setParameter: jest.fn(),
+      offset: jest.fn(),
+      limit: jest.fn(),
       skip: jest.fn(),
       take: jest.fn(),
       getMany: jest.fn(),
@@ -466,6 +468,8 @@ describe('SermonService', () => {
       'where',
       'andWhere',
       'setParameter',
+      'offset',
+      'limit',
       'skip',
       'take',
     ].forEach((method) => queryBuilder[method].mockReturnValue(queryBuilder));
@@ -513,7 +517,7 @@ describe('SermonService', () => {
         return pageBuilder;
       },
     );
-    pageBuilder.take.mockImplementation((count: number) => {
+    pageBuilder.limit.mockImplementation((count: number) => {
       takeCount = count;
       return pageBuilder;
     });
@@ -689,7 +693,8 @@ describe('SermonService', () => {
           },
         );
         expect(pageBuilder.addSelect).not.toHaveBeenCalled();
-        expect(pageBuilder.take).toHaveBeenCalledWith(3);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(3);
+        expect(pageBuilder.take).not.toHaveBeenCalled();
         expect(pageBuilder.getMany).toHaveBeenCalled();
         expect(pageBuilder.getRawAndEntities).not.toHaveBeenCalled();
         expect(pageBuilder.getCount).not.toHaveBeenCalled();
@@ -806,7 +811,8 @@ describe('SermonService', () => {
           'sermon.id',
           'DESC',
         );
-        expect(pageBuilder.take).toHaveBeenCalledWith(3);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(3);
+        expect(pageBuilder.take).not.toHaveBeenCalled();
         expect(pageBuilder.getRawAndEntities).toHaveBeenCalled();
         expect(pageBuilder.getMany).not.toHaveBeenCalled();
         expect(result.sermons.map((s) => s.id)).toEqual([
@@ -892,15 +898,17 @@ describe('SermonService', () => {
           20,
         );
 
-        expect(pageBuilder.skip).toHaveBeenCalledWith(0);
-        expect(pageBuilder.take).toHaveBeenCalledWith(20);
+        expect(pageBuilder.offset).toHaveBeenCalledWith(0);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(20);
+        expect(pageBuilder.skip).not.toHaveBeenCalled();
+        expect(pageBuilder.take).not.toHaveBeenCalled();
         expect(pageBuilder.andWhere).not.toHaveBeenCalled();
         expect(pageBuilder.getRawAndEntities).not.toHaveBeenCalled();
         expect(pageBuilder.getCount).toHaveBeenCalledTimes(1);
         expect(result).toEqual({ sermons: [], count: 42, nextCursor: null });
       });
 
-      it('skips (page-1)*limit rows and takes limit', async () => {
+      it('offsets (page-1)*limit rows and limits the page', async () => {
         const pageBuilder = mockBuilder();
         pageBuilder.getMany.mockResolvedValue([]);
         pageBuilder.getCount.mockResolvedValue(42);
@@ -909,8 +917,45 @@ describe('SermonService', () => {
 
         await service.findAll(undefined, undefined, undefined, 3, 20);
 
-        expect(pageBuilder.skip).toHaveBeenCalledWith(40);
-        expect(pageBuilder.take).toHaveBeenCalledWith(20);
+        expect(pageBuilder.offset).toHaveBeenCalledWith(40);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(20);
+        expect(pageBuilder.skip).not.toHaveBeenCalled();
+        expect(pageBuilder.take).not.toHaveBeenCalled();
+      });
+
+      it('uses LIMIT/OFFSET instead of skip/take so the single-valued cover join cannot trigger the distinct-alias ORDER BY wrapper', async () => {
+        // Regression: skip/take + the cover leftJoinAndSelect made TypeORM run
+        // createOrderByCombinedWithSelectExpression, which split the raw
+        // date_trunc('milliseconds', sermon.created_at) ORDER BY expression at
+        // the dot and threw `alias "date_trunc('milliseconds', sermon" was not
+        // found` (HTTP 500 on GET /sermons without search).
+        const pageBuilder = mockBuilder();
+        pageBuilder.getCount.mockResolvedValue(0);
+        sermonRepository.createQueryBuilder.mockReturnValue(pageBuilder);
+        mockEmptyGraphQueries();
+
+        await service.findAll(
+          undefined,
+          undefined,
+          undefined,
+          2,
+          10,
+          'date',
+          'desc',
+        );
+
+        expect(pageBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+          'sermon.cover',
+          'cover',
+        );
+        expect(pageBuilder.orderBy).toHaveBeenCalledWith(
+          DATE_ORDER_EXPRESSION,
+          'DESC',
+        );
+        expect(pageBuilder.offset).toHaveBeenCalledWith(10);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(10);
+        expect(pageBuilder.skip).not.toHaveBeenCalled();
+        expect(pageBuilder.take).not.toHaveBeenCalled();
       });
 
       it('applies the FTS filter and relevance order in offset mode', async () => {
@@ -1183,8 +1228,10 @@ describe('SermonService', () => {
           'DESC',
         );
         expect(pageBuilder.leftJoin).not.toHaveBeenCalled();
-        expect(pageBuilder.skip).toHaveBeenCalledWith(0);
-        expect(pageBuilder.take).toHaveBeenCalledWith(20);
+        expect(pageBuilder.offset).toHaveBeenCalledWith(0);
+        expect(pageBuilder.limit).toHaveBeenCalledWith(20);
+        expect(pageBuilder.skip).not.toHaveBeenCalled();
+        expect(pageBuilder.take).not.toHaveBeenCalled();
         expect(pageBuilder.getMany).toHaveBeenCalled();
       });
 

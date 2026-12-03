@@ -42,7 +42,7 @@
 
 | Условие | Путь | Как фильтрует |
 |---------|------|----------------|
-| `page`/`limit` задан | **offset** | join-свободная страница (`skip`/`take`) + `getCount` (`countSermons`) + `assembleSermonGraph`; `count` — **общее** число совпадений, `nextCursor: null` |
+| `page`/`limit` задан | **offset** | страница (`offset`/`limit`; единственный join — однозначный `cover`) + `getCount` (`countSermons`) + `assembleSermonGraph`; `count` — **общее** число совпадений, `nextCursor: null` |
 | `take` задан (без `page`) | **keyset (cursor)** | QueryBuilder: `take + 1` строк; порядок по релевантности + курсор `{ rank, id }`, без поиска — порядок по дате + курсор `{ createdAt, id }` |
 | ни то, ни другое | **полная выборка** | join-свободная страница (`getMany`) + `getCount` (`countSermons`) + `assembleSermonGraph` (линейные запросы); `sermon.search_vector @@ tsquery`, порядок по релевантности |
 
@@ -142,9 +142,11 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 - Старые курсоры (голый uuid) **инвалидированы** — `decodeCompositeCursor` бросает `BadRequestException('invalid or stale cursor')`.
 - `take + 1` строк; лишняя строка решает, есть ли следующая страница. Ранг последней строки берётся из raw-строк запроса (`addSelect(RANK_EXPRESSION, 'rank')` + `getRawAndEntities`).
 
-### Ограничение TypeORM (почему ранк — через select-алиас)
+### Ограничение TypeORM (почему ранк — через select-алиас, а страница — через `limit`/`offset`)
 
-`getMany`/`getRawAndEntities` с `take` + join-ами пагинирует двумя запросами и **не умеет** сложное выражение в `ORDER BY` (разбирает строку как `alias.column` и падает на `'{0.1,...`). Поэтому ранг выносится в **select-алиас**: `addSelect(RANK_EXPRESSION, 'rank')` + `orderBy('rank', 'DESC')` — алиас переживает подзапрос пагинации, а `rank` в сущность не попадает (unmapped).
+`getMany`/`getRawAndEntities` с `skip`/`take` + join-ами пагинирует двумя запросами и **не умеет** сложное выражение в `ORDER BY` (разбирает строку как `alias.column` и падает на `'{0.1,...`). Поэтому ранг выносится в **select-алиас**: `addSelect(RANK_EXPRESSION, 'rank')` + `orderBy('rank', 'DESC')` — алиас переживает подзапрос пагинации, а `rank` в сущность не попадает (unmapped).
+
+Тот же разбор строки ломал и страницы без поиска: после появления однозначного join-а `sermon.cover` (`leftJoinAndSelect`) `skip`/`take` включал distinct-алиас подзапрос, а `ORDER BY` с сырыми выражениями (`date_trunc('milliseconds', sermon.created_at)`, `LOWER(sermon.title)`, `LOWER(sermon.artist)`) разбирался по точке и падал с `alias "date_trunc('milliseconds', sermon" was not found` (HTTP 500 на `GET /sermons` без `search`). Поэтому обе страницы (`page`/`limit` и keyset) используют `offset`/`limit`: join однозначный, размножения строк нет, distinct-алиас-обёртка не включается. Offset-страница `sort=playlist` (`GROUP BY` + `getRawMany`) по-прежнему идёт через `skip`/`take` — `getRawMany` обёртку не включает.
 
 ### Полная выборка и сборка графа (production OOM-фикс)
 
@@ -156,7 +158,7 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 - Самые глубокие вложенные плейлисты теперь явно упорядочены по позиции join-а ASC (ранее — порядок из БД, произвольный).
 - Вспомогательные помощники: `countSermons`, `uniqueIds`, `groupJoinsBy`. Репозитории `SectionEntity` + `SectionPlaylistJoinEntity` инжектируются в модуль (`src/sermon/sermon.module.ts`).
 - Отсутствующие связанные строки (нарушенные FK) — fail-fast с `Error`, а не пустой результат.
-- Keyset-путь (`take` + `cursor`) использует составной курсор: `{ rank, id }` при поиске и `{ createdAt, id }` для даты; offset-путь (`page`/`limit`) использует тот же join-свободный page-запрос с `skip`/`take`; все пути используют единое FTS-условие и ранжирование.
+- Keyset-путь (`take` + `cursor`) использует составной курсор: `{ rank, id }` при поиске и `{ createdAt, id }` для даты; offset-путь (`page`/`limit`) использует тот же page-запрос с `offset`/`limit`; все пути используют единое FTS-условие и ранжирование.
 
 Ответ: `{ sermons, count, nextCursor }` — форма не изменилась. В полной выборке и offset-режиме `count` — общее число совпадений, `nextCursor: null`; в keyset-режиме `count: null`, `nextCursor` — курсор следующей страницы (или `null`).
 
