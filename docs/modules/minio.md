@@ -45,6 +45,8 @@
 | `createBucketIfNotExists()` | обеспечить bucket + public-read (вызывается в `main.ts` на boot) |
 | `uploadFile(file): Promise<string>` | сохраняет файл как `randomUUID() + ext` (ext в нижнем регистре) с content-type; возвращает `fileName` |
 | `getFileUrl(fileName): Promise<string>` | `\`${MINIO_PUBLIC_URI}/files/<name>\`` (статический URL) |
+| `buildFileUrl(fileName): string` | синхронная версия `getFileUrl` для сериализаторов (вложенный `cover.fileUrl`) |
+| `readThumbnailOrOriginal(fileName): Promise<Buffer>` | читает превью `thumbs/<uuid>.webp`, при отсутствии — оригинал; источник серверного расчёта цветов/BlurHash обложки |
 | `listImages(): Promise<StoredImage[]>` | до 500 изображений (jpeg/jpg/png/webp) newest-first для обложек |
 | `listOrphans(referenced, limit): Promise<StoredFile[]>` | до `limit` осиротевших медиа-объектов newest-first; стрим останавливается при достижении капа |
 | `listAllFiles(): Promise<StoredFile[]>` | полный скан bucket (без капа, стриминг, newest-first) |
@@ -156,6 +158,7 @@ isReferencedAudioOrText(fileName: string, referenced: ReferencedFileNames): bool
 
 - [README.md](./README.md) — индекс модулей
 - [app.md](./app.md) — файловые эндпоинты, использующие `MinioService`
+- [covers.md](./covers.md) — серверный расчёт цветов/BlurHash поверх превью (`readThumbnailOrOriginal`)
 - [sermon.md](./sermon.md) — best-effort удаление аудио/текста через `removeObjectByName` с проверкой ссылок
 - [../architecture.md](../architecture.md) — env (`MINIO_*`, `MINIO_PUBLIC_URI`), bucket на boot
 - [../contracts/rest-api.md](../contracts/rest-api.md) — контракт загрузки файлов

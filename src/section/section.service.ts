@@ -10,6 +10,7 @@ import { UpdateSectionDto } from './dto/update-section.dto';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { SectionEntity } from './entities/section.entity';
 import { SectionPlaylistJoinEntity } from './entities/section-playlist-join.entity';
+import { PlaylistEntity } from 'src/playlist/entities/playlist.entity';
 import { DataSource, In, Repository } from 'typeorm';
 import {
   AllSectionsResponse,
@@ -19,15 +20,24 @@ import {
 import { PlaylistService } from 'src/playlist/playlist.service';
 import { toInternalServerError } from 'src/shared/internal-error';
 import { ReorderSectionsBody } from 'src/generated';
+import { MinioService } from 'src/minio/minio.service';
+import {
+  CoverResponse,
+  resolveArtwork,
+  toNullableCoverResponse,
+} from 'src/covers/cover.mapper';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
-// below encodes the same nested relation graph.
+// below encodes the same nested relation graph. `cover` is a single-valued
+// ManyToOne on every level that embeds a cover in the response.
 const SECTION_RELATIONS = {
   playlistJoins: {
     playlist: {
+      cover: true,
       sectionJoins: { section: true },
       sermonJoins: {
         sermon: {
+          cover: true,
           playlistJoins: { playlist: true },
         },
       },
@@ -55,6 +65,7 @@ export class SectionService {
 
   constructor(
     private playlistService: PlaylistService,
+    private readonly minioService: MinioService,
     @InjectRepository(SectionEntity)
     private sectionRepository: Repository<SectionEntity>,
     @InjectDataSource()
@@ -402,36 +413,48 @@ export class SectionService {
     const playlist = join.playlist;
     const sectionJoins = playlist.sectionJoins ?? [];
     const sermonJoins = playlist.sermonJoins ?? [];
+    const cover = this.toCover(playlist.cover);
     return {
       id: playlist.id,
       title: playlist.title,
       description: playlist.description,
-      artwork: playlist.artwork,
+      artwork: resolveArtwork(playlist.artwork, cover),
+      cover,
       position: join.position,
       sections: sectionJoins.map((sectionJoin) => ({
         id: sectionJoin.section.id,
         title: sectionJoin.section.title,
       })),
-      sermons: sermonJoins.map((sermonJoin) => ({
-        id: sermonJoin.sermon.id,
-        title: sermonJoin.sermon.title,
-        description: sermonJoin.sermon.description,
-        textFileUrl: sermonJoin.sermon.textFileUrl,
-        audioUrl: sermonJoin.sermon.audioUrl,
-        youtubeUrl: sermonJoin.sermon.youtubeUrl,
-        artist: sermonJoin.sermon.artist,
-        artwork: sermonJoin.sermon.artwork,
-        book: sermonJoin.sermon.book,
-        chapter: sermonJoin.sermon.chapter,
-        verse: sermonJoin.sermon.verse,
-        position: sermonJoin.position,
-        playlists: (sermonJoin.sermon.playlistJoins ?? []).map(
-          (playlistJoin) => ({
-            id: playlistJoin.playlist.id,
-            title: playlistJoin.playlist.title,
-          }),
-        ),
-      })),
+      sermons: sermonJoins.map((sermonJoin) => {
+        const sermonCover = this.toCover(sermonJoin.sermon.cover);
+        return {
+          id: sermonJoin.sermon.id,
+          title: sermonJoin.sermon.title,
+          description: sermonJoin.sermon.description,
+          textFileUrl: sermonJoin.sermon.textFileUrl,
+          audioUrl: sermonJoin.sermon.audioUrl,
+          youtubeUrl: sermonJoin.sermon.youtubeUrl,
+          artist: sermonJoin.sermon.artist,
+          artwork: resolveArtwork(sermonJoin.sermon.artwork, sermonCover),
+          cover: sermonCover,
+          book: sermonJoin.sermon.book,
+          chapter: sermonJoin.sermon.chapter,
+          verse: sermonJoin.sermon.verse,
+          position: sermonJoin.position,
+          playlists: (sermonJoin.sermon.playlistJoins ?? []).map(
+            (playlistJoin) => ({
+              id: playlistJoin.playlist.id,
+              title: playlistJoin.playlist.title,
+            }),
+          ),
+        };
+      }),
     };
+  }
+
+  private toCover(cover: PlaylistEntity['cover']): CoverResponse | null {
+    return toNullableCoverResponse(cover, (fileName) =>
+      this.minioService.buildFileUrl(fileName),
+    );
   }
 }

@@ -28,6 +28,7 @@
 |------|---------|-----|------------|
 | `id` | `id` | uuid | PK |
 | `title` / `description` / `artwork` | — | varchar | NOT NULL |
+| `coverId` / `cover` | `cover_id` / relation | uuid | nullable, FK → `covers(id)` `ON DELETE SET NULL`; вложенный `cover` в ответе, `artwork` при назначенной обложке берётся из `cover.fileUrl` |
 | `createdAt` | `created_at` | timestamptz | NOT NULL, default `now()` — дата добавления; ключ `sort=date`; сериализуется в ответ |
 | `sectionJoins` | relation | — | `@OneToMany → SectionPlaylistJoinEntity`, cascade |
 | `sermonJoins` | relation | — | `@OneToMany → PlaylistSermonJoinEntity`, cascade |
@@ -181,8 +182,8 @@ await joinRepository.createQueryBuilder()
 
 | Файл | Схема |
 |------|-------|
-| `src/playlist/dto/create-playlist.dto.ts` | `{ title, description, artwork, sermonsIds?, sectionsIds? }` — `artwork`: пустая строка или `http(s)://`-URL (`javascript:`/`data:` отклоняются) |
-| `src/playlist/dto/update-playlist.dto.ts` | `{ title, description, artwork, sermonsIds, sectionsIds? }` — то же ограничение `artwork` |
+| `src/playlist/dto/create-playlist.dto.ts` | `{ title, description, artwork, coverId?, sermonsIds?, sectionsIds? }` — `artwork`: пустая строка или `http(s)://`-URL (`javascript:`/`data:` отклоняются); `coverId` — uuid или `null` |
+| `src/playlist/dto/update-playlist.dto.ts` | `{ title, description, artwork, coverId?, sermonsIds, sectionsIds? }` — то же ограничение `artwork`; `coverId` — uuid или `null` |
 | `src/playlist/dto/find-all-playlists-query.dto.ts` | extends query + `.extend({ search: z.string().trim().min(1).max(200).optional(), page: z.coerce.number().int().min(1).max(100000).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), sort: z.enum(['date','title','section']).optional(), order: z.enum(['asc','desc']).optional() })` + `.transform(...)` — резолв направленных дефолтов `sort`/`order` |
 | `src/playlist/dto/reorder-sermons-in-playlist.dto.ts` | `{ sermonIds: uuid[] }` |
 | `src/playlist/dto/playlist-response.dto.ts` | create/findOne |

@@ -6,6 +6,7 @@ import { SectionService } from './section.service';
 import { SectionEntity } from './entities/section.entity';
 import { SectionPlaylistJoinEntity } from './entities/section-playlist-join.entity';
 import { PlaylistService } from 'src/playlist/playlist.service';
+import { MinioService } from 'src/minio/minio.service';
 import { UsersService } from 'src/users/users.service';
 
 describe('SectionController', () => {
@@ -28,6 +29,7 @@ describe('SectionController', () => {
           provide: PlaylistService,
           useValue: {},
         },
+        { provide: MinioService, useValue: { buildFileUrl: jest.fn() } },
         {
           provide: getRepositoryToken(SectionEntity),
           useValue: {},

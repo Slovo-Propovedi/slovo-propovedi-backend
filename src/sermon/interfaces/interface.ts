@@ -13,6 +13,7 @@ export interface UpdateSermon {
   youtubeUrl?: string;
   artist?: string;
   artwork?: string;
+  coverId?: string | null;
   book?: string;
   chapter?: number | number[] | null;
   verse?: number | number[] | (number | number[])[] | null;

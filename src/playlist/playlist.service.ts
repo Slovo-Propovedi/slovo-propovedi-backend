@@ -23,12 +23,22 @@ import { buildSearchTsQuery, SermonService } from 'src/sermon/sermon.service';
 import { DEFAULT_PAGE_LIMIT } from 'src/shared/pagination';
 import { SortOrder } from 'src/shared/sort';
 import { toInternalServerError } from 'src/shared/internal-error';
+import { CoversService } from 'src/covers/covers.service';
+import {
+  CoverResponse,
+  resolveArtwork,
+  toNullableCoverResponse,
+} from 'src/covers/cover.mapper';
+import { MinioService } from 'src/minio/minio.service';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
-// below encodes the same nested relation graph.
+// below encodes the same nested relation graph. `cover` is a single-valued
+// ManyToOne on every level that embeds a cover in the response.
 const PLAYLIST_RELATIONS = {
+  cover: true,
   sermonJoins: {
     sermon: {
+      cover: true,
       playlistJoins: { playlist: true },
     },
   },
@@ -111,6 +121,8 @@ export class PlaylistService {
 
   constructor(
     private sermonService: SermonService,
+    private readonly coversService: CoversService,
+    private readonly minioService: MinioService,
     @InjectRepository(PlaylistEntity)
     private playlistRepository: Repository<PlaylistEntity>,
     @InjectRepository(SectionEntity)
@@ -125,6 +137,9 @@ export class PlaylistService {
     createPlaylistDto: CreatePlaylistDto,
   ): Promise<NormalizedPlaylistResponse> {
     try {
+      if (createPlaylistDto.coverId) {
+        await this.coversService.assertExists(createPlaylistDto.coverId);
+      }
       const saved = await this.dataSource.transaction(
         'SERIALIZABLE',
         async (manager) => {
@@ -140,6 +155,7 @@ export class PlaylistService {
             // violate it.
             description: createPlaylistDto.description ?? '',
             artwork: createPlaylistDto.artwork,
+            coverId: createPlaylistDto.coverId ?? null,
             sectionJoins: [],
             sermonJoins: [],
           });
@@ -432,8 +448,10 @@ export class PlaylistService {
   ): SelectQueryBuilder<PlaylistEntity> {
     const queryBuilder = this.playlistRepository
       .createQueryBuilder('playlist')
+      .leftJoinAndSelect('playlist.cover', 'cover')
       .leftJoinAndSelect('playlist.sermonJoins', 'sermonJoins')
       .leftJoinAndSelect('sermonJoins.sermon', 'sermons')
+      .leftJoinAndSelect('sermons.cover', 'sermonCover')
       .leftJoinAndSelect('sermons.playlistJoins', 'sermonPlaylistJoins')
       .leftJoinAndSelect('sermonPlaylistJoins.playlist', 'sermonPlaylists')
       .leftJoinAndSelect('playlist.sectionJoins', 'sectionJoins')
@@ -515,6 +533,12 @@ export class PlaylistService {
       }
       if (updatePlaylistDto.artwork !== undefined) {
         playlist.artwork = updatePlaylistDto.artwork;
+      }
+      if (updatePlaylistDto.coverId !== undefined) {
+        if (updatePlaylistDto.coverId) {
+          await this.coversService.assertExists(updatePlaylistDto.coverId);
+        }
+        playlist.coverId = updatePlaylistDto.coverId;
       }
 
       await this.playlistRepository.save(playlist);
@@ -715,11 +739,13 @@ export class PlaylistService {
   private normalizePlaylist(p: PlaylistEntity): NormalizedPlaylistResponse {
     const sermonJoins = p.sermonJoins ?? [];
     const sectionJoins = p.sectionJoins ?? [];
+    const cover = this.toCover(p.cover);
     return {
       id: p.id,
       title: p.title,
       description: p.description,
-      artwork: p.artwork,
+      artwork: resolveArtwork(p.artwork, cover),
+      cover,
       sections: sectionJoins.map((sectionJoin) => ({
         id: sectionJoin.section.id,
         title: sectionJoin.section.title,
@@ -734,25 +760,35 @@ export class PlaylistService {
         borderRadius: sectionJoin.section.borderRadius,
         playlists: [],
       })),
-      sermons: sermonJoins.map((sermonJoin) => ({
-        id: sermonJoin.sermon.id,
-        title: sermonJoin.sermon.title,
-        description: sermonJoin.sermon.description,
-        textFileUrl: sermonJoin.sermon.textFileUrl,
-        audioUrl: sermonJoin.sermon.audioUrl,
-        youtubeUrl: sermonJoin.sermon.youtubeUrl,
-        artist: sermonJoin.sermon.artist,
-        artwork: sermonJoin.sermon.artwork,
-        book: sermonJoin.sermon.book,
-        chapter: sermonJoin.sermon.chapter,
-        verse: sermonJoin.sermon.verse,
-        position: sermonJoin.position,
-        playlists: (sermonJoin.sermon.playlistJoins ?? []).map((pj) => ({
-          id: pj.playlist.id,
-          title: pj.playlist.title,
-        })),
-      })),
+      sermons: sermonJoins.map((sermonJoin) => {
+        const sermonCover = this.toCover(sermonJoin.sermon.cover);
+        return {
+          id: sermonJoin.sermon.id,
+          title: sermonJoin.sermon.title,
+          description: sermonJoin.sermon.description,
+          textFileUrl: sermonJoin.sermon.textFileUrl,
+          audioUrl: sermonJoin.sermon.audioUrl,
+          youtubeUrl: sermonJoin.sermon.youtubeUrl,
+          artist: sermonJoin.sermon.artist,
+          artwork: resolveArtwork(sermonJoin.sermon.artwork, sermonCover),
+          cover: sermonCover,
+          book: sermonJoin.sermon.book,
+          chapter: sermonJoin.sermon.chapter,
+          verse: sermonJoin.sermon.verse,
+          position: sermonJoin.position,
+          playlists: (sermonJoin.sermon.playlistJoins ?? []).map((pj) => ({
+            id: pj.playlist.id,
+            title: pj.playlist.title,
+          })),
+        };
+      }),
       createdAt: p.createdAt.toISOString(),
     };
+  }
+
+  private toCover(cover: PlaylistEntity['cover']): CoverResponse | null {
+    return toNullableCoverResponse(cover, (fileName) =>
+      this.minioService.buildFileUrl(fileName),
+    );
   }
 }

@@ -9,6 +9,7 @@ import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { MinioModule } from 'src/minio/minio.module';
 import { UsersModule } from 'src/users/users.module';
+import { CoversModule } from 'src/covers/covers.module';
 
 @Module({
   imports: [
@@ -20,6 +21,8 @@ import { UsersModule } from 'src/users/users.module';
       SectionPlaylistJoinEntity,
     ]),
     MinioModule,
+    // Cover validation (coverId must reference an existing cover).
+    CoversModule,
     // AuthGuard re-checks the live user (role/token_version) on every request.
     UsersModule,
   ],

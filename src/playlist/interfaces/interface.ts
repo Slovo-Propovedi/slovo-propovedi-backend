@@ -7,6 +7,8 @@ import {
 export interface UpdatePlaylist {
   title?: string;
   description?: string;
+  artwork?: string;
+  coverId?: string | null;
 }
 
 export type NormalizedPlaylistResponse = z.infer<

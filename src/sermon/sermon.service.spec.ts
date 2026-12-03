@@ -21,6 +21,7 @@ import { PlaylistSermonJoinEntity } from 'src/playlist/entities/playlist-sermon-
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { MinioService } from 'src/minio/minio.service';
+import { CoversService } from 'src/covers/covers.service';
 
 // Mirror of the service's canonical tsvector expression — asserting the exact
 // string guards the runtime behavior against accidental edits to SEARCH_WEIGHTS
@@ -264,6 +265,7 @@ describe('SermonService', () => {
     sectionPlaylistJoinRepository = { createQueryBuilder: jest.fn() };
     sectionRepository = { find: jest.fn() };
     minioService = { removeObjectByName: jest.fn() };
+    const coversService = { assertExists: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -291,6 +293,10 @@ describe('SermonService', () => {
         {
           provide: MinioService,
           useValue: minioService,
+        },
+        {
+          provide: CoversService,
+          useValue: coversService,
         },
         {
           provide: getDataSourceToken(),
@@ -1094,7 +1100,13 @@ describe('SermonService', () => {
           'playlistSermonJoin.playlist',
           'playlist',
         );
-        expect(pageBuilder.leftJoinAndSelect).not.toHaveBeenCalled();
+        // The only eager join is the single-valued cover (no row
+        // multiplication); the deep relation graph is still assembled later.
+        expect(pageBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+          'sermon.cover',
+          'cover',
+        );
+        expect(pageBuilder.leftJoinAndSelect).toHaveBeenCalledTimes(1);
         expect(pageBuilder.orderBy).toHaveBeenCalledWith(
           'LOWER(playlist.title)',
           'ASC',
@@ -1238,6 +1250,7 @@ describe('SermonService', () => {
         // The count query runs on its own builder (no joins).
         expect(countBuilder.getCount).toHaveBeenCalledTimes(1);
         expect(sermonRepository.find).toHaveBeenCalledWith({
+          relations: { cover: true },
           where: { id: In(['sermon-3', 'sermon-2']) },
         });
         expect(result.sermons.map((s) => s.id)).toEqual([
@@ -1584,6 +1597,7 @@ describe('SermonService', () => {
         youtubeUrl: sermon.youtubeUrl,
         artist: sermon.artist,
         artwork: sermon.artwork,
+        cover: null,
         book: sermon.book,
         chapter: sermon.chapter,
         verse: sermon.verse,
@@ -1603,6 +1617,7 @@ describe('SermonService', () => {
         title: playlist.title,
         description: playlist.description,
         artwork: playlist.artwork,
+        cover: null,
         sections: SEED_SECTION_PLAYLIST_JOINS.filter(
           (join) => join.playlistId === playlistId,
         )
@@ -1628,6 +1643,7 @@ describe('SermonService', () => {
         youtubeUrl: sermon.youtubeUrl,
         artist: sermon.artist,
         artwork: sermon.artwork,
+        cover: null,
         book: sermon.book,
         chapter: sermon.chapter,
         verse: sermon.verse,

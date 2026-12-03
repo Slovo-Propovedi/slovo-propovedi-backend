@@ -11,6 +11,7 @@
 |------|------------|
 | [`architecture.md`](./architecture.md) | Bootstrap (`main.ts`), CORS-allow-list, глобальный Zod-пайп, Swagger UI на рантайме, env, как запускать/тестировать |
 | [`conventions.md`](./conventions.md) | Соглашения: nestjs-zod, extend/override DTO, сущности, SERIALIZABLE, OpenAPI-first codegen, ручные SQL-миграции |
+| [`decisions.md`](./decisions.md) | Принятые решения по зависимостям и стеку (почему `sharp` + `blurhash` для обложек) |
 | [`db.md`](./db.md) | TypeORM-конфиг, карта сущностей и связей, ASCII ER-диаграмма, ручные SQL-миграции |
 | [`validation-pipeline.md`](./validation-pipeline.md) | Конвейер валидации: OpenAPI-first workflow, слои валидации (Zod-пайп / `@ZodResponse`), CI-freshness check |
 | [`debt.md`](./debt.md) | Реестр технического долга и инцидентов (срезанные углы, known-issues) |
@@ -24,6 +25,7 @@
 | [`modules/playlist.md`](./modules/playlist.md) | CRUD плейлистов, bulk-replace, reorder |
 | [`modules/section.md`](./modules/section.md) | CRUD разделов, enums, reorder |
 | [`modules/minio.md`](./modules/minio.md) | MinIO-клиент, bucket `files`, public-read, статические URL |
+| [`modules/covers.md`](./modules/covers.md) | Обложки: серверные цвета (нижняя полоса + всё изображение), BlurHash, `/covers` |
 | [`modules/shared.md`](./modules/shared.md) | Общие DTO и сгенерированный `generated/index.ts` |
 
 > ✅ Внешний контракт REST API и конвейер кодогенерации описаны в [`contracts/rest-api.md`](./contracts/rest-api.md). Здесь — реализация backend; спецификация и сгенерированные схемы — там.

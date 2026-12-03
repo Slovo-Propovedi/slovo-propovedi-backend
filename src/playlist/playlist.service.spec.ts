@@ -15,6 +15,8 @@ import { PlaylistSermonJoinEntity } from './entities/playlist-sermon-join.entity
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { SermonService } from 'src/sermon/sermon.service';
+import { CoversService } from 'src/covers/covers.service';
+import { MinioService } from 'src/minio/minio.service';
 
 // Mirror of the service's canonical tsvector expression — asserting the exact
 // string guards the runtime behavior against accidental edits to
@@ -33,8 +35,10 @@ const PLAYLIST_SEARCH_CONDITION =
 // Mirrors of the service's relation graph constants — asserting the exact
 // findAndCount arguments guards the no-search path against regressions.
 const PLAYLIST_RELATIONS = {
+  cover: true,
   sermonJoins: {
     sermon: {
+      cover: true,
       playlistJoins: { playlist: true },
     },
   },
@@ -79,6 +83,14 @@ describe('PlaylistService', () => {
         {
           provide: SermonService,
           useValue: {},
+        },
+        { provide: CoversService, useValue: { assertExists: jest.fn() } },
+        {
+          provide: MinioService,
+          useValue: {
+            buildFileUrl: (fileName: string) =>
+              `https://files.test/files/${fileName}`,
+          },
         },
         {
           provide: getRepositoryToken(PlaylistEntity),

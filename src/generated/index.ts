@@ -5,7 +5,7 @@
  * REST API сервиса «Слово.Проповеди».
  * Позволяет управлять проповедями, плейлистами, разделами, загружать файлы и работать с пользователями.
  *
- * OpenAPI spec version: 0.23.1
+ * OpenAPI spec version: 0.24.1
  */
 import * as zod from 'zod';
 
@@ -55,12 +55,13 @@ export const GetFilesResponse = zod.strictObject({
  * @summary Получить список осиротевших файлов
  */
 export const appControllerGetOrphanedFilesQueryLimitDefault = 500;
+export const appControllerGetOrphanedFilesQueryLimitMin = 1;
 export const appControllerGetOrphanedFilesQueryLimitMax = 5000;
 
 export const AppControllerGetOrphanedFilesQueryParams = zod.strictObject({
   limit: zod
     .int()
-    .min(1)
+    .min(appControllerGetOrphanedFilesQueryLimitMin)
     .max(appControllerGetOrphanedFilesQueryLimitMax)
     .default(appControllerGetOrphanedFilesQueryLimitDefault)
     .describe(
@@ -159,6 +160,14 @@ export const SectionControllerCreateBody = zod.strictObject({
 export const sectionControllerCreateResponseIsDescriptionTitleOnSlideLargeDefault = false;
 export const sectionControllerCreateResponseWhereIsSlideTitleLocatedDefault = `under`;
 export const sectionControllerCreateResponseBorderRadiusDefault = false;
+export const sectionControllerCreateResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerCreateResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerCreateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerCreateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sectionControllerCreateResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sectionControllerCreateResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -167,6 +176,8 @@ export const sectionControllerCreateResponsePlaylistsItemSermonsItemVerseTwoMax 
 
 export const sectionControllerCreateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sectionControllerCreateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sectionControllerCreateResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SectionControllerCreateResponse = zod.strictObject({
   id: zod.string(),
@@ -196,6 +207,57 @@ export const SectionControllerCreateResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sectionControllerCreateResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sectionControllerCreateResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       position: zod.int(),
       sections: zod.array(
         zod.strictObject({
@@ -213,6 +275,57 @@ export const SectionControllerCreateResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerCreateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerCreateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -251,7 +364,9 @@ export const SectionControllerCreateResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  sectionControllerCreateResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -276,6 +391,14 @@ export const SectionControllerCreateResponse = zod.strictObject({
 export const sectionControllerFindAllResponseSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const sectionControllerFindAllResponseSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const sectionControllerFindAllResponseSectionsItemBorderRadiusDefault = false;
+export const sectionControllerFindAllResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindAllResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -284,6 +407,8 @@ export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsIte
 
 export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SectionControllerFindAllResponse = zod.strictObject({
   sections: zod.array(
@@ -319,6 +444,57 @@ export const SectionControllerFindAllResponse = zod.strictObject({
           title: zod.string(),
           description: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerFindAllResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerFindAllResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           position: zod.int(),
           sections: zod.array(
             zod.strictObject({
@@ -336,6 +512,57 @@ export const SectionControllerFindAllResponse = zod.strictObject({
               youtubeUrl: zod.string().nullable(),
               artist: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               book: zod.string().nullable(),
               chapter: zod.union([
                 zod.int(),
@@ -374,7 +601,9 @@ export const SectionControllerFindAllResponse = zod.strictObject({
                           ),
                       ]),
                     )
-                    .min(1),
+                    .min(
+                      sectionControllerFindAllResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                    ),
                   zod.null(),
                 ])
                 .describe(
@@ -420,6 +649,14 @@ export const SectionControllerFindOneParams = zod.strictObject({
 export const sectionControllerFindOneResponseIsDescriptionTitleOnSlideLargeDefault = false;
 export const sectionControllerFindOneResponseWhereIsSlideTitleLocatedDefault = `under`;
 export const sectionControllerFindOneResponseBorderRadiusDefault = false;
+export const sectionControllerFindOneResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindOneResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindOneResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerFindOneResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sectionControllerFindOneResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sectionControllerFindOneResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -428,6 +665,8 @@ export const sectionControllerFindOneResponsePlaylistsItemSermonsItemVerseTwoMax
 
 export const sectionControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sectionControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sectionControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SectionControllerFindOneResponse = zod.strictObject({
   id: zod.string(),
@@ -457,6 +696,57 @@ export const SectionControllerFindOneResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sectionControllerFindOneResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sectionControllerFindOneResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       position: zod.int(),
       sections: zod.array(
         zod.strictObject({
@@ -474,6 +764,57 @@ export const SectionControllerFindOneResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerFindOneResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerFindOneResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -512,7 +853,9 @@ export const SectionControllerFindOneResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  sectionControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -575,6 +918,14 @@ export const SectionControllerUpdateBody = zod.strictObject({
 export const sectionControllerUpdateResponseIsDescriptionTitleOnSlideLargeDefault = false;
 export const sectionControllerUpdateResponseWhereIsSlideTitleLocatedDefault = `under`;
 export const sectionControllerUpdateResponseBorderRadiusDefault = false;
+export const sectionControllerUpdateResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerUpdateResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerUpdateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sectionControllerUpdateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sectionControllerUpdateResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sectionControllerUpdateResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -583,6 +934,8 @@ export const sectionControllerUpdateResponsePlaylistsItemSermonsItemVerseTwoMax 
 
 export const sectionControllerUpdateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sectionControllerUpdateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sectionControllerUpdateResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SectionControllerUpdateResponse = zod.strictObject({
   id: zod.string(),
@@ -612,6 +965,57 @@ export const SectionControllerUpdateResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sectionControllerUpdateResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sectionControllerUpdateResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       position: zod.int(),
       sections: zod.array(
         zod.strictObject({
@@ -629,6 +1033,57 @@ export const SectionControllerUpdateResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerUpdateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sectionControllerUpdateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -667,7 +1122,9 @@ export const SectionControllerUpdateResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  sectionControllerUpdateResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -746,6 +1203,12 @@ export const PlaylistControllerCreateBody = zod.strictObject({
     .describe(
       'Пустая строка или http(s)-ссылка на обложку — прочие схемы (`javascript:`, `data:`) отклоняются.',
     ),
+  coverId: zod
+    .uuid()
+    .nullish()
+    .describe(
+      'ID обложки: назначение (`<uuid>`) или снятие (`null`). Если указан, данные обложки приоритетнее строки artwork.',
+    ),
   sermonsIds: zod
     .array(zod.string())
     .max(playlistControllerCreateBodySermonsIdsMax)
@@ -756,9 +1219,21 @@ export const PlaylistControllerCreateBody = zod.strictObject({
     .optional(),
 });
 
+export const playlistControllerCreateResponseCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerCreateResponseCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerCreateResponseSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const playlistControllerCreateResponseSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const playlistControllerCreateResponseSectionsItemBorderRadiusDefault = false;
+export const playlistControllerCreateResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerCreateResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -768,6 +1243,12 @@ export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsIte
 export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const playlistControllerCreateResponseSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerCreateResponseSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerCreateResponseSermonsItemChapterTwoMin = 2;
 export const playlistControllerCreateResponseSermonsItemChapterTwoMax = 2;
 
@@ -777,11 +1258,60 @@ export const playlistControllerCreateResponseSermonsItemVerseTwoMax = 2;
 export const playlistControllerCreateResponseSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerCreateResponseSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerCreateResponseSermonsItemVerseThreeMin = 1;
+
 export const PlaylistControllerCreateResponse = zod.strictObject({
   id: zod.string(),
   title: zod.string(),
   description: zod.string(),
   artwork: zod.string(),
+  artworkBlurhash: zod
+    .string()
+    .nullish()
+    .describe(
+      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+    ),
+  cover: zod
+    .union([
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(playlistControllerCreateResponseCoverOnePrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(playlistControllerCreateResponseCoverOneBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+    ),
   sections: zod.array(
     zod.strictObject({
       id: zod.string(),
@@ -815,6 +1345,57 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
           title: zod.string(),
           description: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerCreateResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerCreateResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           position: zod.int(),
           sections: zod.array(
             zod.strictObject({
@@ -832,6 +1413,57 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
               youtubeUrl: zod.string().nullable(),
               artist: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               book: zod.string().nullable(),
               chapter: zod.union([
                 zod.int(),
@@ -870,7 +1502,9 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                           ),
                       ]),
                     )
-                    .min(1),
+                    .min(
+                      playlistControllerCreateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                    ),
                   zod.null(),
                 ])
                 .describe(
@@ -899,6 +1533,57 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
       youtubeUrl: zod.string().nullable(),
       artist: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                playlistControllerCreateResponseSermonsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                playlistControllerCreateResponseSermonsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       book: zod.string().nullable(),
       chapter: zod.union([
         zod.int(),
@@ -929,7 +1614,7 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                   ),
               ]),
             )
-            .min(1),
+            .min(playlistControllerCreateResponseSermonsItemVerseThreeMin),
           zod.null(),
         ])
         .describe(
@@ -952,10 +1637,13 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
 /**
  * @summary Получить все плейлисты
  */
+export const playlistControllerFindAllQuerySearchMin = 1;
 export const playlistControllerFindAllQuerySearchMax = 200;
 
+export const playlistControllerFindAllQueryPageMin = 1;
 export const playlistControllerFindAllQueryPageMax = 100000;
 
+export const playlistControllerFindAllQueryLimitMin = 1;
 export const playlistControllerFindAllQueryLimitMax = 100;
 
 export const playlistControllerFindAllQuerySortDefault = `date`;
@@ -964,19 +1652,19 @@ export const playlistControllerFindAllQueryOrderDefault = `desc`;
 export const PlaylistControllerFindAllQueryParams = zod.strictObject({
   search: zod
     .string()
-    .min(1)
+    .min(playlistControllerFindAllQuerySearchMin)
     .max(playlistControllerFindAllQuerySearchMax)
     .optional()
     .describe('Поисковый запрос по названию и описанию'),
   page: zod
     .int()
-    .min(1)
+    .min(playlistControllerFindAllQueryPageMin)
     .max(playlistControllerFindAllQueryPageMax)
     .optional()
     .describe('Номер страницы для оффсетной пагинации'),
   limit: zod
     .int()
-    .min(1)
+    .min(playlistControllerFindAllQueryLimitMin)
     .max(playlistControllerFindAllQueryLimitMax)
     .optional()
     .describe(
@@ -996,9 +1684,21 @@ export const PlaylistControllerFindAllQueryParams = zod.strictObject({
     ),
 });
 
+export const playlistControllerFindAllResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindAllResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemBorderRadiusDefault = false;
+export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1008,6 +1708,12 @@ export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylists
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const playlistControllerFindAllResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindAllResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindAllResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const playlistControllerFindAllResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1017,6 +1723,8 @@ export const playlistControllerFindAllResponsePlaylistsItemSermonsItemVerseTwoMa
 export const playlistControllerFindAllResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerFindAllResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerFindAllResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
+
 export const PlaylistControllerFindAllResponse = zod.strictObject({
   playlists: zod.array(
     zod.strictObject({
@@ -1024,6 +1732,57 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                playlistControllerFindAllResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                playlistControllerFindAllResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       sections: zod.array(
         zod.strictObject({
           id: zod.string(),
@@ -1057,6 +1816,57 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
               title: zod.string(),
               description: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               position: zod.int(),
               sections: zod.array(
                 zod.strictObject({
@@ -1074,6 +1884,57 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                   youtubeUrl: zod.string().nullable(),
                   artist: zod.string(),
                   artwork: zod.string(),
+                  artworkBlurhash: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                    ),
+                  cover: zod
+                    .union([
+                      zod.strictObject({
+                        id: zod.uuid(),
+                        fileName: zod
+                          .string()
+                          .describe('Имя объекта в bucket `files` (MinIO).'),
+                        fileUrl: zod
+                          .string()
+                          .describe(
+                            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        primaryColor: zod
+                          .string()
+                          .regex(
+                            playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                          ),
+                        bottomColor: zod
+                          .string()
+                          .regex(
+                            playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                          ),
+                        blurhash: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                          ),
+                        createdAt: zod.iso
+                          .datetime({ offset: true })
+                          .describe('Дата создания записи обложки'),
+                      }),
+                      zod.null(),
+                    ])
+                    .describe(
+                      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                    ),
                   book: zod.string().nullable(),
                   chapter: zod.union([
                     zod.int(),
@@ -1112,7 +1973,9 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                               ),
                           ]),
                         )
-                        .min(1),
+                        .min(
+                          playlistControllerFindAllResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                        ),
                       zod.null(),
                     ])
                     .describe(
@@ -1141,6 +2004,57 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerFindAllResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerFindAllResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -1179,7 +2093,9 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  playlistControllerFindAllResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -1209,9 +2125,21 @@ export const PlaylistControllerFindOneParams = zod.strictObject({
   id: zod.uuid(),
 });
 
+export const playlistControllerFindOneResponseCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindOneResponseCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindOneResponseSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const playlistControllerFindOneResponseSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const playlistControllerFindOneResponseSectionsItemBorderRadiusDefault = false;
+export const playlistControllerFindOneResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindOneResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1221,6 +2149,12 @@ export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsIt
 export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const playlistControllerFindOneResponseSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerFindOneResponseSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerFindOneResponseSermonsItemChapterTwoMin = 2;
 export const playlistControllerFindOneResponseSermonsItemChapterTwoMax = 2;
 
@@ -1230,11 +2164,60 @@ export const playlistControllerFindOneResponseSermonsItemVerseTwoMax = 2;
 export const playlistControllerFindOneResponseSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerFindOneResponseSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerFindOneResponseSermonsItemVerseThreeMin = 1;
+
 export const PlaylistControllerFindOneResponse = zod.strictObject({
   id: zod.string(),
   title: zod.string(),
   description: zod.string(),
   artwork: zod.string(),
+  artworkBlurhash: zod
+    .string()
+    .nullish()
+    .describe(
+      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+    ),
+  cover: zod
+    .union([
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(playlistControllerFindOneResponseCoverOnePrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(playlistControllerFindOneResponseCoverOneBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+    ),
   sections: zod.array(
     zod.strictObject({
       id: zod.string(),
@@ -1268,6 +2251,57 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
           title: zod.string(),
           description: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerFindOneResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerFindOneResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           position: zod.int(),
           sections: zod.array(
             zod.strictObject({
@@ -1285,6 +2319,57 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
               youtubeUrl: zod.string().nullable(),
               artist: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               book: zod.string().nullable(),
               chapter: zod.union([
                 zod.int(),
@@ -1323,7 +2408,9 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                           ),
                       ]),
                     )
-                    .min(1),
+                    .min(
+                      playlistControllerFindOneResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                    ),
                   zod.null(),
                 ])
                 .describe(
@@ -1352,6 +2439,57 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
       youtubeUrl: zod.string().nullable(),
       artist: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                playlistControllerFindOneResponseSermonsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                playlistControllerFindOneResponseSermonsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       book: zod.string().nullable(),
       chapter: zod.union([
         zod.int(),
@@ -1382,7 +2520,7 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                   ),
               ]),
             )
-            .min(1),
+            .min(playlistControllerFindOneResponseSermonsItemVerseThreeMin),
           zod.null(),
         ])
         .describe(
@@ -1435,6 +2573,12 @@ export const PlaylistControllerUpdateBody = zod.strictObject({
     .describe(
       'Пустая строка или http(s)-ссылка на обложку — прочие схемы (`javascript:`, `data:`) отклоняются.',
     ),
+  coverId: zod
+    .uuid()
+    .nullish()
+    .describe(
+      'ID обложки: назначение (`<uuid>`) или снятие (`null`). Если указан, данные обложки приоритетнее строки artwork.',
+    ),
   sermonsIds: zod
     .array(zod.string())
     .max(playlistControllerUpdateBodySermonsIdsMax),
@@ -1444,9 +2588,21 @@ export const PlaylistControllerUpdateBody = zod.strictObject({
     .optional(),
 });
 
+export const playlistControllerUpdateResponseCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerUpdateResponseCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerUpdateResponseSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const playlistControllerUpdateResponseSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const playlistControllerUpdateResponseSectionsItemBorderRadiusDefault = false;
+export const playlistControllerUpdateResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerUpdateResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1456,6 +2612,12 @@ export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsIte
 export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const playlistControllerUpdateResponseSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const playlistControllerUpdateResponseSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const playlistControllerUpdateResponseSermonsItemChapterTwoMin = 2;
 export const playlistControllerUpdateResponseSermonsItemChapterTwoMax = 2;
 
@@ -1465,11 +2627,60 @@ export const playlistControllerUpdateResponseSermonsItemVerseTwoMax = 2;
 export const playlistControllerUpdateResponseSermonsItemVerseThreeItemTwoMin = 2;
 export const playlistControllerUpdateResponseSermonsItemVerseThreeItemTwoMax = 2;
 
+export const playlistControllerUpdateResponseSermonsItemVerseThreeMin = 1;
+
 export const PlaylistControllerUpdateResponse = zod.strictObject({
   id: zod.string(),
   title: zod.string(),
   description: zod.string(),
   artwork: zod.string(),
+  artworkBlurhash: zod
+    .string()
+    .nullish()
+    .describe(
+      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+    ),
+  cover: zod
+    .union([
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(playlistControllerUpdateResponseCoverOnePrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(playlistControllerUpdateResponseCoverOneBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+    ),
   sections: zod.array(
     zod.strictObject({
       id: zod.string(),
@@ -1503,6 +2714,57 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
           title: zod.string(),
           description: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerUpdateResponseSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    playlistControllerUpdateResponseSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           position: zod.int(),
           sections: zod.array(
             zod.strictObject({
@@ -1520,6 +2782,57 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
               youtubeUrl: zod.string().nullable(),
               artist: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               book: zod.string().nullable(),
               chapter: zod.union([
                 zod.int(),
@@ -1558,7 +2871,9 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                           ),
                       ]),
                     )
-                    .min(1),
+                    .min(
+                      playlistControllerUpdateResponseSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                    ),
                   zod.null(),
                 ])
                 .describe(
@@ -1587,6 +2902,57 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
       youtubeUrl: zod.string().nullable(),
       artist: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                playlistControllerUpdateResponseSermonsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                playlistControllerUpdateResponseSermonsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       book: zod.string().nullable(),
       chapter: zod.union([
         zod.int(),
@@ -1617,7 +2983,7 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                   ),
               ]),
             )
-            .min(1),
+            .min(playlistControllerUpdateResponseSermonsItemVerseThreeMin),
           zod.null(),
         ])
         .describe(
@@ -1708,6 +3074,8 @@ export const sermonControllerCreateBodyVerseTwoMax = 2;
 export const sermonControllerCreateBodyVerseThreeItemTwoMin = 2;
 export const sermonControllerCreateBodyVerseThreeItemTwoMax = 2;
 
+export const sermonControllerCreateBodyVerseThreeMin = 1;
+
 export const sermonControllerCreateBodyPlaylistsIdsMax = 1000;
 
 export const SermonControllerCreateBody = zod.strictObject({
@@ -1742,6 +3110,12 @@ export const SermonControllerCreateBody = zod.strictObject({
     .describe(
       'Пустая строка или http(s)-ссылка на обложку — прочие схемы (`javascript:`, `data:`) отклоняются.',
     ),
+  coverId: zod
+    .uuid()
+    .nullish()
+    .describe(
+      'ID обложки: назначение (`<uuid>`) или снятие (`null`). Если указан, данные обложки приоритетнее строки artwork.',
+    ),
   book: zod.string().max(sermonControllerCreateBodyBookMax).nullable(),
   chapter: zod
     .union([
@@ -1770,7 +3144,7 @@ export const SermonControllerCreateBody = zod.strictObject({
               .max(sermonControllerCreateBodyVerseThreeItemTwoMax),
           ]),
         )
-        .min(1),
+        .min(sermonControllerCreateBodyVerseThreeMin),
       zod.null(),
     ])
     .optional()
@@ -1783,6 +3157,10 @@ export const SermonControllerCreateBody = zod.strictObject({
     .optional(),
 });
 
+export const sermonControllerCreateResponseCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponseCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerCreateResponseChapterTwoMin = 2;
 export const sermonControllerCreateResponseChapterTwoMax = 2;
 
@@ -1792,9 +3170,23 @@ export const sermonControllerCreateResponseVerseTwoMax = 2;
 export const sermonControllerCreateResponseVerseThreeItemTwoMin = 2;
 export const sermonControllerCreateResponseVerseThreeItemTwoMax = 2;
 
+export const sermonControllerCreateResponseVerseThreeMin = 1;
+
+export const sermonControllerCreateResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemBorderRadiusDefault = false;
+export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1804,6 +3196,12 @@ export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsIte
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const sermonControllerCreateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerCreateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerCreateResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerCreateResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -1812,6 +3210,8 @@ export const sermonControllerCreateResponsePlaylistsItemSermonsItemVerseTwoMax =
 
 export const sermonControllerCreateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerCreateResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sermonControllerCreateResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SermonControllerCreateResponse = zod.strictObject({
   id: zod.string(),
@@ -1822,6 +3222,53 @@ export const SermonControllerCreateResponse = zod.strictObject({
   youtubeUrl: zod.string().nullable(),
   artist: zod.string(),
   artwork: zod.string(),
+  artworkBlurhash: zod
+    .string()
+    .nullish()
+    .describe(
+      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+    ),
+  cover: zod
+    .union([
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(sermonControllerCreateResponseCoverOnePrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(sermonControllerCreateResponseCoverOneBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+    ),
   book: zod.string().nullable(),
   chapter: zod.union([
     zod.int(),
@@ -1848,7 +3295,7 @@ export const SermonControllerCreateResponse = zod.strictObject({
               .max(sermonControllerCreateResponseVerseThreeItemTwoMax),
           ]),
         )
-        .min(1),
+        .min(sermonControllerCreateResponseVerseThreeMin),
       zod.null(),
     ])
     .describe(
@@ -1860,6 +3307,57 @@ export const SermonControllerCreateResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sermonControllerCreateResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sermonControllerCreateResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       sections: zod.array(
         zod.strictObject({
           id: zod.string(),
@@ -1893,6 +3391,57 @@ export const SermonControllerCreateResponse = zod.strictObject({
               title: zod.string(),
               description: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               position: zod.int(),
               sections: zod.array(
                 zod.strictObject({
@@ -1910,6 +3459,57 @@ export const SermonControllerCreateResponse = zod.strictObject({
                   youtubeUrl: zod.string().nullable(),
                   artist: zod.string(),
                   artwork: zod.string(),
+                  artworkBlurhash: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                    ),
+                  cover: zod
+                    .union([
+                      zod.strictObject({
+                        id: zod.uuid(),
+                        fileName: zod
+                          .string()
+                          .describe('Имя объекта в bucket `files` (MinIO).'),
+                        fileUrl: zod
+                          .string()
+                          .describe(
+                            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        primaryColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                          ),
+                        bottomColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                          ),
+                        blurhash: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                          ),
+                        createdAt: zod.iso
+                          .datetime({ offset: true })
+                          .describe('Дата создания записи обложки'),
+                      }),
+                      zod.null(),
+                    ])
+                    .describe(
+                      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                    ),
                   book: zod.string().nullable(),
                   chapter: zod.union([
                     zod.int(),
@@ -1948,7 +3548,9 @@ export const SermonControllerCreateResponse = zod.strictObject({
                               ),
                           ]),
                         )
-                        .min(1),
+                        .min(
+                          sermonControllerCreateResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                        ),
                       zod.null(),
                     ])
                     .describe(
@@ -1977,6 +3579,57 @@ export const SermonControllerCreateResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerCreateResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerCreateResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -2015,7 +3668,9 @@ export const SermonControllerCreateResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  sermonControllerCreateResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -2043,19 +3698,27 @@ export const SermonControllerCreateResponse = zod.strictObject({
 /**
  * @summary Получить список всех проповедей
  */
+export const sermonControllerFindAllQueryTakeMin = 1;
 export const sermonControllerFindAllQueryTakeMax = 100;
 
+export const sermonControllerFindAllQuerySearchMin = 1;
 export const sermonControllerFindAllQuerySearchMax = 200;
 
+export const sermonControllerFindAllQueryPageMin = 1;
 export const sermonControllerFindAllQueryPageMax = 100000;
 
+export const sermonControllerFindAllQueryLimitMin = 1;
 export const sermonControllerFindAllQueryLimitMax = 100;
 
 export const sermonControllerFindAllQuerySortDefault = `date`;
 export const sermonControllerFindAllQueryOrderDefault = `desc`;
 
 export const SermonControllerFindAllQueryParams = zod.strictObject({
-  take: zod.int().min(1).max(sermonControllerFindAllQueryTakeMax).optional(),
+  take: zod
+    .int()
+    .min(sermonControllerFindAllQueryTakeMin)
+    .max(sermonControllerFindAllQueryTakeMax)
+    .optional(),
   cursor: zod
     .string()
     .optional()
@@ -2064,13 +3727,13 @@ export const SermonControllerFindAllQueryParams = zod.strictObject({
     ),
   search: zod
     .string()
-    .min(1)
+    .min(sermonControllerFindAllQuerySearchMin)
     .max(sermonControllerFindAllQuerySearchMax)
     .optional()
     .describe('Поисковый запрос по названию, проповеднику, книге и описанию'),
   page: zod
     .int()
-    .min(1)
+    .min(sermonControllerFindAllQueryPageMin)
     .max(sermonControllerFindAllQueryPageMax)
     .optional()
     .describe(
@@ -2078,7 +3741,7 @@ export const SermonControllerFindAllQueryParams = zod.strictObject({
     ),
   limit: zod
     .int()
-    .min(1)
+    .min(sermonControllerFindAllQueryLimitMin)
     .max(sermonControllerFindAllQueryLimitMax)
     .optional()
     .describe(
@@ -2098,6 +3761,10 @@ export const SermonControllerFindAllQueryParams = zod.strictObject({
     ),
 });
 
+export const sermonControllerFindAllResponseSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindAllResponseSermonsItemChapterTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemChapterTwoMax = 2;
 
@@ -2107,9 +3774,23 @@ export const sermonControllerFindAllResponseSermonsItemVerseTwoMax = 2;
 export const sermonControllerFindAllResponseSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemVerseThreeItemTwoMax = 2;
 
+export const sermonControllerFindAllResponseSermonsItemVerseThreeMin = 1;
+
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemBorderRadiusDefault = false;
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -2119,6 +3800,12 @@ export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItem
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -2127,6 +3814,8 @@ export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemV
 
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SermonControllerFindAllResponse = zod.strictObject({
   sermons: zod.array(
@@ -2139,6 +3828,57 @@ export const SermonControllerFindAllResponse = zod.strictObject({
       youtubeUrl: zod.string().nullable(),
       artist: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sermonControllerFindAllResponseSermonsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sermonControllerFindAllResponseSermonsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       book: zod.string().nullable(),
       chapter: zod.union([
         zod.int(),
@@ -2169,7 +3909,7 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                   ),
               ]),
             )
-            .min(1),
+            .min(sermonControllerFindAllResponseSermonsItemVerseThreeMin),
           zod.null(),
         ])
         .describe(
@@ -2181,6 +3921,57 @@ export const SermonControllerFindAllResponse = zod.strictObject({
           title: zod.string(),
           description: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerFindAllResponseSermonsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerFindAllResponseSermonsItemPlaylistsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           sections: zod.array(
             zod.strictObject({
               id: zod.string(),
@@ -2214,6 +4005,57 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                   title: zod.string(),
                   description: zod.string(),
                   artwork: zod.string(),
+                  artworkBlurhash: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                    ),
+                  cover: zod
+                    .union([
+                      zod.strictObject({
+                        id: zod.uuid(),
+                        fileName: zod
+                          .string()
+                          .describe('Имя объекта в bucket `files` (MinIO).'),
+                        fileUrl: zod
+                          .string()
+                          .describe(
+                            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        primaryColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                          ),
+                        bottomColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                          ),
+                        blurhash: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                          ),
+                        createdAt: zod.iso
+                          .datetime({ offset: true })
+                          .describe('Дата создания записи обложки'),
+                      }),
+                      zod.null(),
+                    ])
+                    .describe(
+                      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                    ),
                   position: zod.int(),
                   sections: zod.array(
                     zod.strictObject({
@@ -2231,6 +4073,59 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                       youtubeUrl: zod.string().nullable(),
                       artist: zod.string(),
                       artwork: zod.string(),
+                      artworkBlurhash: zod
+                        .string()
+                        .nullish()
+                        .describe(
+                          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                        ),
+                      cover: zod
+                        .union([
+                          zod.strictObject({
+                            id: zod.uuid(),
+                            fileName: zod
+                              .string()
+                              .describe(
+                                'Имя объекта в bucket `files` (MinIO).',
+                              ),
+                            fileUrl: zod
+                              .string()
+                              .describe(
+                                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                              ),
+                            primaryColor: zod
+                              .string()
+                              .regex(
+                                sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                              )
+                              .nullable()
+                              .describe(
+                                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                              ),
+                            bottomColor: zod
+                              .string()
+                              .regex(
+                                sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                              )
+                              .nullable()
+                              .describe(
+                                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                              ),
+                            blurhash: zod
+                              .string()
+                              .nullable()
+                              .describe(
+                                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                              ),
+                            createdAt: zod.iso
+                              .datetime({ offset: true })
+                              .describe('Дата создания записи обложки'),
+                          }),
+                          zod.null(),
+                        ])
+                        .describe(
+                          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                        ),
                       book: zod.string().nullable(),
                       chapter: zod.union([
                         zod.int(),
@@ -2269,7 +4164,9 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                                   ),
                               ]),
                             )
-                            .min(1),
+                            .min(
+                              sermonControllerFindAllResponseSermonsItemPlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                            ),
                           zod.null(),
                         ])
                         .describe(
@@ -2298,6 +4195,57 @@ export const SermonControllerFindAllResponse = zod.strictObject({
               youtubeUrl: zod.string().nullable(),
               artist: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               book: zod.string().nullable(),
               chapter: zod.union([
                 zod.int(),
@@ -2336,7 +4284,9 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                           ),
                       ]),
                     )
-                    .min(1),
+                    .min(
+                      sermonControllerFindAllResponseSermonsItemPlaylistsItemSermonsItemVerseThreeMin,
+                    ),
                   zod.null(),
                 ])
                 .describe(
@@ -2382,6 +4332,10 @@ export const SermonControllerFindOneParams = zod.strictObject({
   id: zod.uuid(),
 });
 
+export const sermonControllerFindOneResponseCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponseCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindOneResponseChapterTwoMin = 2;
 export const sermonControllerFindOneResponseChapterTwoMax = 2;
 
@@ -2391,9 +4345,23 @@ export const sermonControllerFindOneResponseVerseTwoMax = 2;
 export const sermonControllerFindOneResponseVerseThreeItemTwoMin = 2;
 export const sermonControllerFindOneResponseVerseThreeItemTwoMax = 2;
 
+export const sermonControllerFindOneResponseVerseThreeMin = 1;
+
+export const sermonControllerFindOneResponsePlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponsePlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemIsDescriptionTitleOnSlideLargeDefault = false;
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemWhereIsSlideTitleLocatedDefault = `under`;
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemBorderRadiusDefault = false;
+export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -2403,6 +4371,12 @@ export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsIt
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
 
+export const sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin = 1;
+
+export const sermonControllerFindOneResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const sermonControllerFindOneResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
 export const sermonControllerFindOneResponsePlaylistsItemSermonsItemChapterTwoMin = 2;
 export const sermonControllerFindOneResponsePlaylistsItemSermonsItemChapterTwoMax = 2;
 
@@ -2411,6 +4385,8 @@ export const sermonControllerFindOneResponsePlaylistsItemSermonsItemVerseTwoMax 
 
 export const sermonControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeItemTwoMin = 2;
 export const sermonControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeItemTwoMax = 2;
+
+export const sermonControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeMin = 1;
 
 export const SermonControllerFindOneResponse = zod.strictObject({
   id: zod.string(),
@@ -2421,6 +4397,53 @@ export const SermonControllerFindOneResponse = zod.strictObject({
   youtubeUrl: zod.string().nullable(),
   artist: zod.string(),
   artwork: zod.string(),
+  artworkBlurhash: zod
+    .string()
+    .nullish()
+    .describe(
+      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+    ),
+  cover: zod
+    .union([
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(sermonControllerFindOneResponseCoverOnePrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(sermonControllerFindOneResponseCoverOneBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+      zod.null(),
+    ])
+    .describe(
+      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+    ),
   book: zod.string().nullable(),
   chapter: zod.union([
     zod.int(),
@@ -2447,7 +4470,7 @@ export const SermonControllerFindOneResponse = zod.strictObject({
               .max(sermonControllerFindOneResponseVerseThreeItemTwoMax),
           ]),
         )
-        .min(1),
+        .min(sermonControllerFindOneResponseVerseThreeMin),
       zod.null(),
     ])
     .describe(
@@ -2459,6 +4482,57 @@ export const SermonControllerFindOneResponse = zod.strictObject({
       title: zod.string(),
       description: zod.string(),
       artwork: zod.string(),
+      artworkBlurhash: zod
+        .string()
+        .nullish()
+        .describe(
+          'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+        ),
+      cover: zod
+        .union([
+          zod.strictObject({
+            id: zod.uuid(),
+            fileName: zod
+              .string()
+              .describe('Имя объекта в bucket `files` (MinIO).'),
+            fileUrl: zod
+              .string()
+              .describe(
+                'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            primaryColor: zod
+              .string()
+              .regex(
+                sermonControllerFindOneResponsePlaylistsItemCoverOnePrimaryColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+              ),
+            bottomColor: zod
+              .string()
+              .regex(
+                sermonControllerFindOneResponsePlaylistsItemCoverOneBottomColorRegExp,
+              )
+              .nullable()
+              .describe(
+                'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+              ),
+            blurhash: zod
+              .string()
+              .nullable()
+              .describe(
+                'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+              ),
+            createdAt: zod.iso
+              .datetime({ offset: true })
+              .describe('Дата создания записи обложки'),
+          }),
+          zod.null(),
+        ])
+        .describe(
+          'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+        ),
       sections: zod.array(
         zod.strictObject({
           id: zod.string(),
@@ -2492,6 +4566,57 @@ export const SermonControllerFindOneResponse = zod.strictObject({
               title: zod.string(),
               description: zod.string(),
               artwork: zod.string(),
+              artworkBlurhash: zod
+                .string()
+                .nullish()
+                .describe(
+                  'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                ),
+              cover: zod
+                .union([
+                  zod.strictObject({
+                    id: zod.uuid(),
+                    fileName: zod
+                      .string()
+                      .describe('Имя объекта в bucket `files` (MinIO).'),
+                    fileUrl: zod
+                      .string()
+                      .describe(
+                        'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    primaryColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemCoverOnePrimaryColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                      ),
+                    bottomColor: zod
+                      .string()
+                      .regex(
+                        sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemCoverOneBottomColorRegExp,
+                      )
+                      .nullable()
+                      .describe(
+                        'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                      ),
+                    blurhash: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                      ),
+                    createdAt: zod.iso
+                      .datetime({ offset: true })
+                      .describe('Дата создания записи обложки'),
+                  }),
+                  zod.null(),
+                ])
+                .describe(
+                  'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                ),
               position: zod.int(),
               sections: zod.array(
                 zod.strictObject({
@@ -2509,6 +4634,57 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                   youtubeUrl: zod.string().nullable(),
                   artist: zod.string(),
                   artwork: zod.string(),
+                  artworkBlurhash: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+                    ),
+                  cover: zod
+                    .union([
+                      zod.strictObject({
+                        id: zod.uuid(),
+                        fileName: zod
+                          .string()
+                          .describe('Имя объекта в bucket `files` (MinIO).'),
+                        fileUrl: zod
+                          .string()
+                          .describe(
+                            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        primaryColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                          ),
+                        bottomColor: zod
+                          .string()
+                          .regex(
+                            sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                          )
+                          .nullable()
+                          .describe(
+                            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                          ),
+                        blurhash: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                          ),
+                        createdAt: zod.iso
+                          .datetime({ offset: true })
+                          .describe('Дата создания записи обложки'),
+                      }),
+                      zod.null(),
+                    ])
+                    .describe(
+                      'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+                    ),
                   book: zod.string().nullable(),
                   chapter: zod.union([
                     zod.int(),
@@ -2547,7 +4723,9 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                               ),
                           ]),
                         )
-                        .min(1),
+                        .min(
+                          sermonControllerFindOneResponsePlaylistsItemSectionsItemPlaylistsItemSermonsItemVerseThreeMin,
+                        ),
                       zod.null(),
                     ])
                     .describe(
@@ -2576,6 +4754,57 @@ export const SermonControllerFindOneResponse = zod.strictObject({
           youtubeUrl: zod.string().nullable(),
           artist: zod.string(),
           artwork: zod.string(),
+          artworkBlurhash: zod
+            .string()
+            .nullish()
+            .describe(
+              'BlurHash обложки — заглушка от бэкенда; null, если хэш ещё не посчитан.',
+            ),
+          cover: zod
+            .union([
+              zod.strictObject({
+                id: zod.uuid(),
+                fileName: zod
+                  .string()
+                  .describe('Имя объекта в bucket `files` (MinIO).'),
+                fileUrl: zod
+                  .string()
+                  .describe(
+                    'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                primaryColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerFindOneResponsePlaylistsItemSermonsItemCoverOnePrimaryColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+                  ),
+                bottomColor: zod
+                  .string()
+                  .regex(
+                    sermonControllerFindOneResponsePlaylistsItemSermonsItemCoverOneBottomColorRegExp,
+                  )
+                  .nullable()
+                  .describe(
+                    'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+                  ),
+                blurhash: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+                  ),
+                createdAt: zod.iso
+                  .datetime({ offset: true })
+                  .describe('Дата создания записи обложки'),
+              }),
+              zod.null(),
+            ])
+            .describe(
+              'Полные данные обложки: сервер отдаёт здесь цвет нижней полосы (bottomColor) и основной цвет (primaryColor), рассчитанные на сервере — единые для всех платформ. null — обложка не назначена.',
+            ),
           book: zod.string().nullable(),
           chapter: zod.union([
             zod.int(),
@@ -2614,7 +4843,9 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                       ),
                   ]),
                 )
-                .min(1),
+                .min(
+                  sermonControllerFindOneResponsePlaylistsItemSermonsItemVerseThreeMin,
+                ),
               zod.null(),
             ])
             .describe(
@@ -2683,6 +4914,8 @@ export const sermonControllerUpdateBodyVerseTwoMax = 2;
 export const sermonControllerUpdateBodyVerseThreeItemTwoMin = 2;
 export const sermonControllerUpdateBodyVerseThreeItemTwoMax = 2;
 
+export const sermonControllerUpdateBodyVerseThreeMin = 1;
+
 export const sermonControllerUpdateBodyPlaylistsIdsMax = 1000;
 
 export const SermonControllerUpdateBody = zod.strictObject({
@@ -2717,6 +4950,12 @@ export const SermonControllerUpdateBody = zod.strictObject({
     .describe(
       'Пустая строка или http(s)-ссылка на обложку — прочие схемы (`javascript:`, `data:`) отклоняются.',
     ),
+  coverId: zod
+    .uuid()
+    .nullish()
+    .describe(
+      'ID обложки: назначение (`<uuid>`) или снятие (`null`). Если указан, данные обложки приоритетнее строки artwork.',
+    ),
   book: zod.string().max(sermonControllerUpdateBodyBookMax).nullable(),
   chapter: zod
     .union([
@@ -2745,7 +4984,7 @@ export const SermonControllerUpdateBody = zod.strictObject({
               .max(sermonControllerUpdateBodyVerseThreeItemTwoMax),
           ]),
         )
-        .min(1),
+        .min(sermonControllerUpdateBodyVerseThreeMin),
       zod.null(),
     ])
     .optional()
@@ -2838,20 +5077,22 @@ export const AuthControllerGetProfileResponse = zod.strictObject({
     .describe('Роль пользователя в системе'),
 });
 
+export const usersControllerFindAllQueryPageMin = 1;
 export const usersControllerFindAllQueryPageMax = 100000;
 
+export const usersControllerFindAllQueryLimitMin = 1;
 export const usersControllerFindAllQueryLimitMax = 100;
 
 export const UsersControllerFindAllQueryParams = zod.strictObject({
   page: zod
     .int()
-    .min(1)
+    .min(usersControllerFindAllQueryPageMin)
     .max(usersControllerFindAllQueryPageMax)
     .optional()
     .describe('Номер страницы для оффсетной пагинации'),
   limit: zod
     .int()
-    .min(1)
+    .min(usersControllerFindAllQueryLimitMin)
     .max(usersControllerFindAllQueryLimitMax)
     .optional()
     .describe(
@@ -3061,6 +5302,7 @@ export const featureFlagsControllerCreateBodyKeyMax = 100;
 export const featureFlagsControllerCreateBodyKeyRegExp = new RegExp(
   '^[a-z][a-z0-9-]*$',
 );
+export const featureFlagsControllerCreateBodyTitleMin = 1;
 export const featureFlagsControllerCreateBodyTitleMax = 200;
 
 export const FeatureFlagsControllerCreateBody = zod.strictObject({
@@ -3069,7 +5311,10 @@ export const FeatureFlagsControllerCreateBody = zod.strictObject({
     .max(featureFlagsControllerCreateBodyKeyMax)
     .regex(featureFlagsControllerCreateBodyKeyRegExp)
     .describe('Уникальный ключ флага (lowercase kebab-case)'),
-  title: zod.string().min(1).max(featureFlagsControllerCreateBodyTitleMax),
+  title: zod
+    .string()
+    .min(featureFlagsControllerCreateBodyTitleMin)
+    .max(featureFlagsControllerCreateBodyTitleMax),
 });
 
 export const FeatureFlagsControllerCreateResponse = zod.strictObject({
@@ -3096,6 +5341,7 @@ export const featureFlagsControllerUpdateBodyKeyMax = 100;
 export const featureFlagsControllerUpdateBodyKeyRegExp = new RegExp(
   '^[a-z][a-z0-9-]*$',
 );
+export const featureFlagsControllerUpdateBodyTitleMin = 1;
 export const featureFlagsControllerUpdateBodyTitleMax = 200;
 
 export const FeatureFlagsControllerUpdateBody = zod.strictObject({
@@ -3106,7 +5352,7 @@ export const FeatureFlagsControllerUpdateBody = zod.strictObject({
     .optional(),
   title: zod
     .string()
-    .min(1)
+    .min(featureFlagsControllerUpdateBodyTitleMin)
     .max(featureFlagsControllerUpdateBodyTitleMax)
     .optional(),
   enabled: zod.boolean().optional(),
@@ -3181,3 +5427,271 @@ export const FeatureFlagsControllerDeleteOverrideParams = zod.strictObject({
 });
 
 export const FeatureFlagsControllerDeleteOverrideResponse = zod.void();
+
+/**
+ * Запись создаётся автоматически при выборе файла: сервер сразу вычисляет оба цвета — цвет нижней полосы миниатюры и основной цвет целого изображения (с учётом брендовой метки). Если обложка с таким fileName уже существует, возвращается существующая запись (200) — повторное использование картинки не создаёт дубликат. Параметры генерации BlurHash (`blurhashComponents`) клиент передаёт сам и запоминает последние использованные настройки.
+ * @summary Создать обложку
+ */
+export const coversControllerCreateBodyBlurhashComponentsXDefault = 3;
+export const coversControllerCreateBodyBlurhashComponentsXMin = 1;
+export const coversControllerCreateBodyBlurhashComponentsXMax = 9;
+
+export const coversControllerCreateBodyBlurhashComponentsYDefault = 2;
+export const coversControllerCreateBodyBlurhashComponentsYMin = 1;
+export const coversControllerCreateBodyBlurhashComponentsYMax = 9;
+
+export const CoversControllerCreateBody = zod.strictObject({
+  fileName: zod
+    .string()
+    .describe(
+      'Имя объекта в bucket `files`, ранее загруженного через `POST /files`.',
+    ),
+  blurhashComponents: zod
+    .strictObject({
+      x: zod
+        .int()
+        .min(coversControllerCreateBodyBlurhashComponentsXMin)
+        .max(coversControllerCreateBodyBlurhashComponentsXMax)
+        .default(coversControllerCreateBodyBlurhashComponentsXDefault)
+        .describe('Количество компонентов по горизонтали.'),
+      y: zod
+        .int()
+        .min(coversControllerCreateBodyBlurhashComponentsYMin)
+        .max(coversControllerCreateBodyBlurhashComponentsYMax)
+        .default(coversControllerCreateBodyBlurhashComponentsYDefault)
+        .describe('Количество компонентов по вертикали.'),
+    })
+    .optional()
+    .describe(
+      'Параметры генерации BlurHash: количество компонентов по горизонтали (x) и вертикали (y). Если объект не передан, используются 3×2.',
+    ),
+});
+
+export const coversControllerCreateResponsePrimaryColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+export const coversControllerCreateResponseBottomColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+
+export const CoversControllerCreateResponse = zod.strictObject({
+  id: zod.uuid(),
+  fileName: zod.string().describe('Имя объекта в bucket `files` (MinIO).'),
+  fileUrl: zod
+    .string()
+    .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  primaryColor: zod
+    .string()
+    .regex(coversControllerCreateResponsePrimaryColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+    ),
+  bottomColor: zod
+    .string()
+    .regex(coversControllerCreateResponseBottomColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+    ),
+  blurhash: zod
+    .string()
+    .nullable()
+    .describe(
+      'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+    ),
+  createdAt: zod.iso
+    .datetime({ offset: true })
+    .describe('Дата создания записи обложки'),
+});
+
+/**
+ * @summary Получить обложку по ID
+ */
+export const CoversControllerFindOneParams = zod.strictObject({
+  id: zod.uuid(),
+});
+
+export const coversControllerFindOneResponsePrimaryColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+export const coversControllerFindOneResponseBottomColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+
+export const CoversControllerFindOneResponse = zod.strictObject({
+  id: zod.uuid(),
+  fileName: zod.string().describe('Имя объекта в bucket `files` (MinIO).'),
+  fileUrl: zod
+    .string()
+    .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  primaryColor: zod
+    .string()
+    .regex(coversControllerFindOneResponsePrimaryColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+    ),
+  bottomColor: zod
+    .string()
+    .regex(coversControllerFindOneResponseBottomColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+    ),
+  blurhash: zod
+    .string()
+    .nullable()
+    .describe(
+      'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+    ),
+  createdAt: zod.iso
+    .datetime({ offset: true })
+    .describe('Дата создания записи обложки'),
+});
+
+/**
+ * Сохраняет цвета обложки — вручную исправленные или принятые после пересчёта.
+ * @summary Сохранить цвета обложки
+ */
+export const CoversControllerUpdateParams = zod.strictObject({
+  id: zod.uuid(),
+});
+
+export const coversControllerUpdateBodyPrimaryColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+export const coversControllerUpdateBodyBottomColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+
+export const CoversControllerUpdateBody = zod.strictObject({
+  primaryColor: zod
+    .string()
+    .regex(coversControllerUpdateBodyPrimaryColorRegExp)
+    .nullish()
+    .describe(
+      'Основной цвет изображения (hex `#RRGGBB`); null сбрасывает значение.',
+    ),
+  bottomColor: zod
+    .string()
+    .regex(coversControllerUpdateBodyBottomColorRegExp)
+    .nullish()
+    .describe(
+      'Цвет нижней полосы обложки (hex `#RRGGBB`); null сбрасывает значение.',
+    ),
+});
+
+export const coversControllerUpdateResponsePrimaryColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+export const coversControllerUpdateResponseBottomColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+
+export const CoversControllerUpdateResponse = zod.strictObject({
+  id: zod.uuid(),
+  fileName: zod.string().describe('Имя объекта в bucket `files` (MinIO).'),
+  fileUrl: zod
+    .string()
+    .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  primaryColor: zod
+    .string()
+    .regex(coversControllerUpdateResponsePrimaryColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+    ),
+  bottomColor: zod
+    .string()
+    .regex(coversControllerUpdateResponseBottomColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+    ),
+  blurhash: zod
+    .string()
+    .nullable()
+    .describe(
+      'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+    ),
+  createdAt: zod.iso
+    .datetime({ offset: true })
+    .describe('Дата создания записи обложки'),
+});
+
+/**
+ * Пересчитывает цвета обложки и BlurHash и возвращает результат БЕЗ сохранения. Пересчёт BlurHash использует переданные `blurhashComponents` (по умолчанию 3×2); вычисленные значения возвращаются, но НЕ сохраняются — клиент показывает их и сохраняет цвета отдельным запросом PATCH /covers/{id} (настройки компонентов клиент запоминает сам).
+ * @summary Пересчитать цвета и BlurHash обложки
+ */
+export const CoversControllerRecalculateParams = zod.strictObject({
+  id: zod.uuid(),
+});
+
+export const coversControllerRecalculateBodyBlurhashComponentsXDefault = 3;
+export const coversControllerRecalculateBodyBlurhashComponentsXMin = 1;
+export const coversControllerRecalculateBodyBlurhashComponentsXMax = 9;
+
+export const coversControllerRecalculateBodyBlurhashComponentsYDefault = 2;
+export const coversControllerRecalculateBodyBlurhashComponentsYMin = 1;
+export const coversControllerRecalculateBodyBlurhashComponentsYMax = 9;
+
+export const CoversControllerRecalculateBody = zod.strictObject({
+  blurhashComponents: zod
+    .strictObject({
+      x: zod
+        .int()
+        .min(coversControllerRecalculateBodyBlurhashComponentsXMin)
+        .max(coversControllerRecalculateBodyBlurhashComponentsXMax)
+        .default(coversControllerRecalculateBodyBlurhashComponentsXDefault)
+        .describe('Количество компонентов по горизонтали.'),
+      y: zod
+        .int()
+        .min(coversControllerRecalculateBodyBlurhashComponentsYMin)
+        .max(coversControllerRecalculateBodyBlurhashComponentsYMax)
+        .default(coversControllerRecalculateBodyBlurhashComponentsYDefault)
+        .describe('Количество компонентов по вертикали.'),
+    })
+    .optional()
+    .describe(
+      'Параметры генерации BlurHash: количество компонентов по горизонтали (x) и вертикали (y). Если объект не передан, используются 3×2.',
+    ),
+});
+
+export const coversControllerRecalculateResponsePrimaryColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+export const coversControllerRecalculateResponseBottomColorRegExp = new RegExp(
+  '^#[0-9a-fA-F]{6}$',
+);
+
+export const CoversControllerRecalculateResponse = zod.strictObject({
+  id: zod.uuid(),
+  fileName: zod.string().describe('Имя объекта в bucket `files` (MinIO).'),
+  fileUrl: zod
+    .string()
+    .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  primaryColor: zod
+    .string()
+    .regex(coversControllerRecalculateResponsePrimaryColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+    ),
+  bottomColor: zod
+    .string()
+    .regex(coversControllerRecalculateResponseBottomColorRegExp)
+    .nullable()
+    .describe(
+      'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+    ),
+  blurhash: zod
+    .string()
+    .nullable()
+    .describe(
+      'BlurHash обложки — вычисляется бэкендом из миниатюры; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов задаётся при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2), визуальный результат клиент получает через собственный декодер.',
+    ),
+  createdAt: zod.iso
+    .datetime({ offset: true })
+    .describe('Дата создания записи обложки'),
+});

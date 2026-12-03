@@ -19,6 +19,7 @@
 | `playlist` | `POST /playlists`, `GET /playlists`, `GET /playlists/:id`, `PATCH /playlists/:id`, `PATCH /playlists/:id/sermons/reorder`, `DELETE /playlists/:id` | `PlaylistEntity` (`playlist`) + `PlaylistSermonJoinEntity` | [`playlist.md`](./playlist.md) |
 | `section` | `POST /section`, `GET /section`, `GET /section/:id`, `PATCH /section/reorder`, `PATCH /section/:id/playlists/reorder`, `PATCH /section/:id`, `DELETE /section/:id` | `SectionEntity` (`section`) + `SectionPlaylistJoinEntity` | [`section.md`](./section.md) |
 | `minio` | (не HTTP) | — | [`minio.md`](./minio.md) |
+| `covers` | `POST /covers`, `GET /covers/:id`, `POST /covers/:id/recalculate`, `PATCH /covers/:id` | `CoverEntity` (`covers`) | [`covers.md`](./covers.md) |
 | `shared` | (не HTTP) | — | [`shared.md`](./shared.md) |
 
 > ✅ Модуль `app` (корневой контроллер) — файловое хранилище; `minio` — обёртка над MinIO, которую используют `app`, `sermon` и bootstrap. Модуль `users` — полноценный CRUD аккаунтов с ролями (`UsersController`, 6 эндпоинтов, все admin-only) + сервис для `auth`.
@@ -27,7 +28,7 @@
 
 Роли: `admin` / `moderator` / `user` (`UserRole`, живут в JWT-payload `{ id, email, role }` и в БД). `AuthGuard` парсит payload zod-схемой (legacy-токены без роли → 401 → refresh); `RolesGuard` fail-closed по `@Roles(...)`.
 
-- **Публичные чтения** (без аутентификации, любая роль): `GET /sermons`, `/sermons/:id`, `GET /playlists`, `/playlists/:id`, `GET /section`, `/section/:id`, `GET /files/:fileName`, `/health`, `/auth/login`, `/auth/refresh`.
+- **Публичные чтения** (без аутентификации, любая роль): `GET /sermons`, `/sermons/:id`, `GET /playlists`, `/playlists/:id`, `GET /section`, `/section/:id`, `GET /files/:fileName`, `GET /covers/:id`, `/health`, `/auth/login`, `/auth/refresh`.
 - **Опциональная аутентификация (`OptionalAuthGuard`):** `GET /feature-flags/me` — с валидным Bearer-токеном возвращает эффективные флаги пользователя (единое правило для всех ролей, админ-байпаса нет); без токена — глобальные состояния; невалидный/просроченный токен → `401` (клиент обновит токен и повторит запрос).
 - **Guarded (`AuthGuard`):** `GET /auth/profile` (любой аутентифицированный, включая `user`), `POST /auth/logout` (любой аутентифицированный; отзывает refresh-токен через denylist).
 - **Guarded (`AuthGuard` + `RolesGuard`):**

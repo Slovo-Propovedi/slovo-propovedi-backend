@@ -2,10 +2,14 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinColumn,
+  ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
+  Relation,
 } from 'typeorm';
 import { PlaylistSermonJoinEntity } from 'src/playlist/entities/playlist-sermon-join.entity';
+import { CoverEntity } from 'src/covers/entities/cover.entity';
 
 @Entity('sermon')
 export class SermonEntity {
@@ -32,6 +36,15 @@ export class SermonEntity {
 
   @Column({ name: 'artwork', type: 'varchar' })
   artwork: string;
+
+  // Cover takes precedence over the legacy `artwork` string in responses; the
+  // stored artwork column is kept for backward compatibility.
+  @Column({ name: 'cover_id', type: 'uuid', nullable: true })
+  coverId?: string | null;
+
+  @ManyToOne(() => CoverEntity, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'cover_id' })
+  cover?: Relation<CoverEntity> | null;
 
   @Column({ name: 'book', type: 'varchar', nullable: true })
   book?: string;

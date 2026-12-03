@@ -331,8 +331,27 @@ export class MinioService {
     });
   }
 
-  async getFileUrl(fileName: string): Promise<string> {
+  /** Public URL of a stored object — synchronous so serializers can embed it. */
+  buildFileUrl(fileName: string): string {
     return `${this.publicUri}/${MinioService.BUCKET_NAME}/${fileName}`;
+  }
+
+  async getFileUrl(fileName: string): Promise<string> {
+    return this.buildFileUrl(fileName);
+  }
+
+  /**
+   * Reads the preview of a stored image (`thumbs/<uuid>.webp`) and falls back
+   * to the original when the preview is missing (previews are generated best
+   * effort and older images may not have one). Used by server-side cover
+   * analysis; a missing original propagates the MinIO error to the caller.
+   */
+  async readThumbnailOrOriginal(fileName: string): Promise<Buffer> {
+    try {
+      return await this.readObject(getThumbnailName(fileName));
+    } catch {
+      return await this.readObject(fileName);
+    }
   }
 
   /**

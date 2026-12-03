@@ -1,0 +1,128 @@
+# Модуль `covers` — обложки с серверными цветами и BlurHash
+
+Серверная запись обложки: картинка из bucket `files` плюс вычисленные из неё
+основной цвет, цвет нижней полосы и BlurHash. Значения считаются **только на
+бэкенде** — один канонический алгоритм для всех платформ; клиенты больше не
+вычисляют цвета сами.
+
+**Слой:** backend (module `covers`)
+**Статус:** актуально
+
+## Зачем сервер считает цвета
+
+Мобильное приложение и админка показывают фон/градиент карточки по цвету нижней
+полосы обложки. Раньше каждая платформа считала его своим движком, и оттенки
+расходились. Теперь цвет и BlurHash считает бэкенд из уже загруженной картинки и
+отдаёт готовые значения в `CoverDto` — цвета одинаковы на всех клиентах, а
+клиенту остаётся только отрисовать.
+
+## Таблица `covers`
+
+`src/covers/entities/cover.entity.ts`.
+
+| Колонка | Тип | Ограничения |
+|---------|-----|-------------|
+| `id` | uuid | PK, default `uuidv7()` |
+| `file_name` | varchar | NOT NULL, **UNIQUE** — имя объекта в bucket `files` |
+| `primary_color` | varchar | nullable, `#RRGGBB` |
+| `bottom_color` | varchar | nullable, `#RRGGBB` |
+| `blurhash` | varchar | nullable |
+| `created_at` | timestamptz | NOT NULL, default `now()` |
+
+Одна картинка — одна запись обложки (`file_name` UNIQUE), поэтому
+`POST /covers` идемпотентен по `fileName`. Цвета/blurhash nullable: строка может
+существовать до вычисления, а `PATCH` умеет сбрасывать цвет в `null`.
+
+`SermonEntity` и `PlaylistEntity` получили nullable `cover_id` (FK →
+`covers(id)`, `ON DELETE SET NULL`) и связь `@ManyToOne cover`.
+
+## Алгоритм (канонический для всех платформ)
+
+`src/covers/cover-analysis.ts`. Порядок:
+
+1. **Источник картинки.** `MinioService.readThumbnailOrOriginal(fileName)` читает
+   превью `thumbs/<uuid>.webp`; если превью нет — оригинал. `file_name` обязан
+   быть изображением (`.jpeg/.jpg/.png/.webp`), иначе `400`.
+2. **Декодирование.** `sharp().rotate().ensureAlpha().raw()` → RGBA-пиксели.
+3. **`bottomColor` — доминанта нижней полосы.** Берутся последние
+   `BOTTOM_STRIP_HEIGHT = 10` **исходных** строк изображения (не уменьшенной
+   копии): именно этот срез клиенты рисуют фоном/градиентом карточки.
+4. **`primaryColor` — доминанта всего изображения.** Картинка уменьшается до
+   `ANALYSIS_MAX_SIDE = 64` px по длинной стороне (пропорции сохраняются), затем
+   считается доминанта по всем пикселям.
+5. **Квантование и доли площади.** Каждый канал ужимается до 4 старших бит
+   (`16` уровней на канал); пиксели складываются в бакеты по
+   `(r>>4, g>>4, b>>4)`, для каждого бакета копятся количество и суммы каналов.
+   Побеждает бакет с **наибольшей площадью**; его цвет — среднее по пикселям
+   бакета, округлённое до `#RRGGBB`. Ширина бакета поглощает потери WebP/JPEG,
+   поэтому брендовый цвет переживает сжатие.
+6. **Правило бренда.** Брендовый hex — общая константа
+   `BRAND_COLOR = '#f16031'` (`src/shared/brand.ts`). Если брендовый бакет
+   занимает **больше половины** области — возвращается ровно `BRAND_COLOR`.
+   Если бренд присутствует, но `≤ 50%` — побеждает самый представленный
+   **не-брендовый** цвет, чтобы брендовый акцент не перекрашивал карточку с
+   другим доминирующим цветом.
+7. **BlurHash.** `encode()` из npm-пакета `blurhash` (чистый JS-энкодер) по
+   RGBA-сэмплу `BLURHASH_SAMPLE_SIDE = 32` px. Компоненты — из запроса
+   (`blurhashComponents`), по умолчанию **3×2**: заглушка должна быть мягкой,
+   размытой, а не чётким превью; клиент может передать более детальные
+   компоненты.
+
+## Эндпоинты
+
+`CoversController` (`src/covers/covers.controller.ts`).
+
+| Эндпоинт | Guard | Назначение |
+|----------|-------|------------|
+| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
+| `GET /covers/{id}` | публичный | обложка по id; `404`, если нет |
+| `POST /covers/{id}/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | пересчитать цвета + blurhash и вернуть результат **без сохранения**; тело может нести `blurhashComponents` |
+| `PATCH /covers/{id}` | `AuthGuard` + `RolesGuard` (admin, moderator) | сохранить цвета (`primaryColor`/`bottomColor`); `null` сбрасывает, отсутствующий ключ не меняет. BlurHash через PATCH не меняется |
+
+`POST /covers` идемпотентен: повторный вызов для того же `fileName` не создаёт
+дубликат и не пересчитывает значения — возвращает уже сохранённую запись
+(`200`). Гонка двух одновременных create разрешается UNIQUE-индексом на
+`file_name`: проигравший возвращает строку победителя.
+
+`fileUrl` в ответе собирается на лету из `MINIO_PUBLIC_URI`
+(`MinioService.buildFileUrl`), поэтому смена публичного домена MinIO не требует
+обновления данных.
+
+## Вложенный `cover` в ответах каталога
+
+`Sermon`, `Playlist`, `SectionPlaylist` и `PlaylistSermon` содержат
+`cover: CoverDto | null`. Все нормализаторы (`SermonService`,
+`PlaylistService`, `SectionService`) отдают его на каждом уровне вложенности.
+
+**Приоритет `artwork`:** если обложка назначена, ответное поле `artwork`
+берётся из `cover.fileUrl`; иначе — из сохранённой колонки `artwork`. Сама
+колонка `artwork` не перезаписывается (обратная совместимость со старыми
+клиентами и данными). Помощники — `toNullableCoverResponse` и `resolveArtwork`
+в `src/covers/cover.mapper.ts`.
+
+`coverId` в `POST/PATCH /sermons` и `POST/PATCH /playlists` назначает обложку
+(`<uuid>`) или снимает её (`null`); несуществующий id → `404`.
+
+## Файлы модуля
+
+```
+src/covers/
+├── covers.module.ts          # регистрация: CoverEntity + MinioModule + UsersModule
+├── covers.controller.ts      # 4 роута, auth как у files-записей
+├── covers.service.ts         # create/findOne/recalculate/update + assertExists
+├── cover-analysis.ts         # sharp-декодирование, доминанта, blurhash
+├── cover.mapper.ts           # CoverEntity → CoverDto, приоритет artwork
+├── entities/cover.entity.ts
+└── dto/                      # createZodDto из generated (create/recalculate/update/response)
+```
+
+`CoversModule` экспортирует `CoversService`: `SermonModule` и `PlaylistModule`
+валидируют через него `coverId` (`assertExists`).
+
+## Связанные документы
+
+- [README.md](./README.md) — индекс модулей
+- [minio.md](./minio.md) — чтение превью/оригинала и построение URL
+- [sermon.md](./sermon.md), [playlist.md](./playlist.md), [section.md](./section.md) — вложенный `cover` в ответах
+- [../db.md](../db.md) — таблица `covers` и FK
+- [../contracts/rest-api.md](../contracts/rest-api.md) — контракт эндпоинтов

@@ -6,6 +6,7 @@ import { SectionPlaylistJoinEntity } from './entities/section-playlist-join.enti
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PlaylistModule } from 'src/playlist/playlist.module';
 import { UsersModule } from 'src/users/users.module';
+import { MinioModule } from 'src/minio/minio.module';
 
 @Module({
   imports: [
@@ -13,6 +14,8 @@ import { UsersModule } from 'src/users/users.module';
     PlaylistModule,
     // AuthGuard re-checks the live user (role/token_version) on every request.
     UsersModule,
+    // Cover URL building for the embedded playlist/sermon responses.
+    MinioModule,
   ],
   controllers: [SectionController],
   providers: [SectionService],

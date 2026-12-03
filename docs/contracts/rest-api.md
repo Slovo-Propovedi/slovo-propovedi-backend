@@ -77,14 +77,14 @@
 
 ### Матрица доступа по ролям
 
-| Роль | Публичные чтения | Контент (sermons/sections/playlists + `POST|PATCH|DELETE`) | Файлы (`POST /files`, `GET /files`) | Users (`/users*`) | Invidious (`/invidious-instances*`) | Feature flags (`/feature-flags*`) |
-|------|------------------|--------------------------------------------------------------|--------------------------------------|-------------------|-------------------------------------|------------------------------------|
-| `admin` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `moderator` | ✅ | ✅ | ✅ | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
-| `user` | ✅ | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
-| аноним | ✅ | ❌ `401` (guarded) | ❌ `401` | ❌ `401` | ❌ `401` | ✅ `/me` (глобальные состояния), ❌ `401` (управление) |
+| Роль | Публичные чтения | Контент (sermons/sections/playlists + `POST|PATCH|DELETE`) | Файлы (`POST /files`, `GET /files`) | Covers (мутации) | Users (`/users*`) | Invidious (`/invidious-instances*`) | Feature flags (`/feature-flags*`) |
+|------|------------------|--------------------------------------------------------------|--------------------------------------|-----------------|-------------------|-------------------------------------|------------------------------------|
+| `admin` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `moderator` | ✅ | ✅ | ✅ | ✅ | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
+| `user` | ✅ | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
+| аноним | ✅ | ❌ `401` (guarded) | ❌ `401` | ❌ `401` | ❌ `401` | ❌ `401` | ✅ `/me` (глобальные состояния), ❌ `401` (управление) |
 
-**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /files/:fileName`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
+**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /files/:fileName`, `GET /covers/:id`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
 
 ### Sermons
 
@@ -140,6 +140,17 @@
 | `GET /files/:fileName` | публичный | `AppController.getFile` (param `FileNameParamDto` — UUID + media-extension) | `MinioService.getFileUrl` (статический URL, bucket public-read) |
 
 > ✅ Orphans-эндпоинты: `GET /files/orphans` возвращает `{ orphaned: FileMetadataDto[], count }` — медиа-объекты bucket (изображения + `.mp3/.pdf/.fb2`), не привязанные к `sermon.audioUrl/textFileUrl/artwork` или `playlist.artwork`; у каждого элемента `used: false`. Принимает query `limit` (`1..5000`, default `500`): скан стримится и останавливается, как только собрано `limit` осиротевших файлов, поэтому ответ ограничен `limit` (`count === orphaned.length`), а память не растёт с размером bucket. `POST /files/orphans/cleanup` удаляет **только** осиротевшие аудио/текстовые объекты (изображения не трогает — обложки управляются вручную из каталога), ответ `{ deleted: string[], failed: { fileName, reason }[] }`, идемпотентно и best-effort; сканирует весь bucket без капа (нужно удалить все осиротевшие). `DELETE /files/{fileName}` удаляет изображение или неиспользуемый аудио/текстовый объект; `409` при использовании (обложка / привязка к проповеди); расширение вне медиа-таксономии → `400`.
+
+### Covers (`CoversController`)
+
+| Эндпоинт | Guard | Метод контроллера | Метод сервиса |
+|----------|-------|-------------------|----------------|
+| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.create` (201 — создана, 200 — уже была) | `CoversService.create` — считает и сохраняет цвета + blurhash; идемпотентен по `fileName` |
+| `GET /covers/:id` | публичный | `CoversController.findOne` (404, если нет) | `CoversService.findOne` |
+| `POST /covers/:id/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.recalculate` | `CoversService.recalculate` — считает и возвращает **без сохранения** |
+| `PATCH /covers/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.update` | `CoversService.update` — сохраняет `primaryColor`/`bottomColor` (`null` сбрасывает) |
+
+> ✅ Обложка хранит серверные цвета и BlurHash: `bottomColor` — доминанта нижней полосы в 10 исходных px, `primaryColor` — доминанта всего изображения (правило бренда `#f16031`: > 50% → брендовый hex, ≤ 50% → самый представленный не-брендовый цвет), `blurhash` — `blurhash` npm-энкодер по пикселям превью (по умолчанию **3×2** — мягче/размытее; клиент может передать `blurhashComponents` при create/recalculate). `POST /covers` идемпотентен по `fileName`: повторный вызов возвращает существующую запись (200) и не пересчитывает. `PATCH` меняет только цвета; BlurHash через PATCH не сохраняется. Ответы sermon/playlist/section содержат вложенный `cover: CoverDto | null`; при назначенной обложке `artwork` ответа берётся из `cover.fileUrl` (колонка `artwork` не перезаписывается). `coverId` в `POST/PATCH /sermons` и `/playlists` назначает/снимает обложку (`null`); несуществующий id → `404`. Подробности — [`../modules/covers.md`](../modules/covers.md).
 
 ### Auth
 

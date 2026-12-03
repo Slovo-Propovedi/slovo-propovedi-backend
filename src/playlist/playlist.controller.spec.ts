@@ -8,6 +8,8 @@ import { PlaylistSermonJoinEntity } from './entities/playlist-sermon-join.entity
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { SermonService } from 'src/sermon/sermon.service';
+import { CoversService } from 'src/covers/covers.service';
+import { MinioService } from 'src/minio/minio.service';
 import { FindAllPlaylistsQueryDto } from './dto/find-all-playlists-query.dto';
 import { UsersService } from 'src/users/users.service';
 
@@ -32,6 +34,8 @@ describe('PlaylistController', () => {
           provide: SermonService,
           useValue: {},
         },
+        { provide: CoversService, useValue: { assertExists: jest.fn() } },
+        { provide: MinioService, useValue: { buildFileUrl: jest.fn() } },
         {
           provide: getRepositoryToken(PlaylistEntity),
           useValue: {},

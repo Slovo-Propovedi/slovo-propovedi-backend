@@ -16,6 +16,7 @@ import { SermonModule } from './sermon/sermon.module';
 import { InvidiousInstancesModule } from './invidious-instances/invidious-instances.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { HealthModule } from './health/health.module';
+import { CoversModule } from './covers/covers.module';
 import { SermonEntity } from './sermon/entities/sermon.entity';
 import { PlaylistEntity } from './playlist/entities/playlist.entity';
 @Module({
@@ -40,6 +41,7 @@ import { PlaylistEntity } from './playlist/entities/playlist.entity';
     InvidiousInstancesModule,
     FeatureFlagsModule,
     MinioModule,
+    CoversModule,
     // AppController needs the sermon/playlist repositories to build the
     // referenced-file sets for the orphans endpoints.
     NestTypeOrmModule.forFeature([SermonEntity, PlaylistEntity]),

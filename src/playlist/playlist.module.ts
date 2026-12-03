@@ -8,6 +8,8 @@ import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { SermonModule } from 'src/sermon/sermon.module';
 import { UsersModule } from 'src/users/users.module';
+import { CoversModule } from 'src/covers/covers.module';
+import { MinioModule } from 'src/minio/minio.module';
 
 @Module({
   imports: [
@@ -20,6 +22,9 @@ import { UsersModule } from 'src/users/users.module';
     SermonModule,
     // AuthGuard re-checks the live user (role/token_version) on every request.
     UsersModule,
+    // Cover validation + cover URL building for responses.
+    CoversModule,
+    MinioModule,
   ],
   controllers: [PlaylistController],
   providers: [PlaylistService],

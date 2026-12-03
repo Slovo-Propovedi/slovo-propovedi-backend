@@ -26,6 +26,7 @@
 |------|---------|-----|------------|
 | `id` | `id` | uuid | PK |
 | `title` / `description` / `artist` / `artwork` | — | varchar | NOT NULL |
+| `coverId` / `cover` | `cover_id` / relation | uuid | nullable, FK → `covers(id)` `ON DELETE SET NULL`; вложенный `cover` в ответе, `artwork` при назначенной обложке берётся из `cover.fileUrl` |
 | `textFileUrl` / `audioUrl` / `youtubeUrl` | `text-file-url` / `audio-url` / `youtube-url` | varchar | nullable |
 | `book` | `book` | varchar | nullable |
 | `chapter` | `chapter` | json | nullable (`number \| number[]`) — одиночная глава или диапазон `[start, end]` |

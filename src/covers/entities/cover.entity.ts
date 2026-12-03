@@ -1,0 +1,35 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
+
+/**
+ * A cover image and the colours/blurhash computed from it on the server.
+ *
+ * `primaryColor` / `bottomColor` / `blurhash` are nullable on purpose: the
+ * contract allows a row to exist before its values are calculated (and PATCH
+ * can reset a colour to null). `fileName` is the object name in the `files`
+ * bucket, so one image has exactly one cover row (unique).
+ */
+@Entity('covers')
+export class CoverEntity {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  @Column({ name: 'file_name', type: 'varchar', unique: true })
+  fileName: string;
+
+  @Column({ name: 'primary_color', type: 'varchar', nullable: true })
+  primaryColor: string | null;
+
+  @Column({ name: 'bottom_color', type: 'varchar', nullable: true })
+  bottomColor: string | null;
+
+  @Column({ name: 'blurhash', type: 'varchar', nullable: true })
+  blurhash: string | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+}

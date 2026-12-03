@@ -11,6 +11,8 @@ import { PlaylistSermonJoinEntity } from 'src/playlist/entities/playlist-sermon-
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { MinioService } from 'src/minio/minio.service';
+import { CoversService } from 'src/covers/covers.service';
+import { CoverEntity } from 'src/covers/entities/cover.entity';
 
 // These tests drive the REAL service normalizers and then parse the result
 // through the GENERATED response schemas. Unit tests on the service specs
@@ -21,6 +23,16 @@ import { MinioService } from 'src/minio/minio.service';
 const SERMON_CREATED = new Date('2026-10-23T12:34:56.789Z');
 const PLAYLIST_CREATED = new Date('2026-10-20T09:00:00.000Z');
 const NESTED_SERMON_CREATED = new Date('2026-10-19T08:00:00.000Z');
+const COVER_CREATED = new Date('2026-10-18T07:00:00.000Z');
+
+const cover = {
+  id: '00000000-0000-4000-8000-000000000001',
+  fileName: 'cover.jpg',
+  primaryColor: '#111111',
+  bottomColor: '#222222',
+  blurhash: 'blurhash',
+  createdAt: COVER_CREATED,
+} as CoverEntity;
 
 const section = {
   id: 'section-1',
@@ -44,6 +56,7 @@ const nestedSermon = {
   youtubeUrl: null,
   artist: 'Автор',
   artwork: 'artwork-2',
+  cover,
   book: null,
   chapter: null,
   verse: null,
@@ -59,6 +72,7 @@ const pageSermon = {
   youtubeUrl: null,
   artist: 'Автор',
   artwork: 'artwork-1',
+  cover,
   book: null,
   chapter: null,
   verse: null,
@@ -70,6 +84,7 @@ const playlist = {
   title: 'Плейлист',
   description: 'Описание плейлиста',
   artwork: 'artwork-p',
+  cover,
   createdAt: PLAYLIST_CREATED,
 } as PlaylistEntity;
 
@@ -206,7 +221,15 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
           provide: getRepositoryToken(SectionPlaylistJoinEntity),
           useValue: sectionPlaylistJoinRepository,
         },
-        { provide: MinioService, useValue: { removeObjectByUrl: jest.fn() } },
+        {
+          provide: MinioService,
+          useValue: {
+            buildFileUrl: (fileName: string) =>
+              `https://files.test/files/${fileName}`,
+            removeObjectByUrl: jest.fn(),
+          },
+        },
+        { provide: CoversService, useValue: { assertExists: jest.fn() } },
         { provide: getDataSourceToken(), useValue: {} },
       ],
     }).compile();
@@ -265,6 +288,11 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
     expect(parsed.sermons[0].playlists[0].createdAt).toBe(
       PLAYLIST_CREATED.toISOString(),
     );
+    expect(parsed.sermons[0].cover?.bottomColor).toBe('#222222');
+    // Cover takes precedence over the stored artwork string.
+    expect(parsed.sermons[0].artwork).toBe(
+      'https://files.test/files/cover.jpg',
+    );
     expect(parsed.sermons[0].playlists[0].sections[0].title).toBe(
       section.title,
     );
@@ -287,5 +315,11 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
     expect(parsed.playlists[0].createdAt).toBe(PLAYLIST_CREATED.toISOString());
     expect(parsed.playlists[0].sections[0].title).toBe(section.title);
     expect(parsed.playlists[0].sermons).toHaveLength(2);
+    // Nested cover is embedded on both the playlist and its sermons.
+    expect(parsed.playlists[0].cover?.id).toBe(cover.id);
+    expect(parsed.playlists[0].sermons[1].cover?.fileName).toBe(cover.fileName);
+    expect(parsed.playlists[0].artwork).toBe(
+      'https://files.test/files/cover.jpg',
+    );
   });
 });

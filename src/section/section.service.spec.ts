@@ -5,6 +5,7 @@ import { SectionService } from './section.service';
 import { SectionEntity } from './entities/section.entity';
 import { SectionPlaylistJoinEntity } from './entities/section-playlist-join.entity';
 import { PlaylistService } from 'src/playlist/playlist.service';
+import { MinioService } from 'src/minio/minio.service';
 
 describe('SectionService', () => {
   let service: SectionService;
@@ -19,6 +20,13 @@ describe('SectionService', () => {
         {
           provide: PlaylistService,
           useValue: {},
+        },
+        {
+          provide: MinioService,
+          useValue: {
+            buildFileUrl: (fileName: string) =>
+              `https://files.test/files/${fileName}`,
+          },
         },
         {
           provide: getRepositoryToken(SectionEntity),

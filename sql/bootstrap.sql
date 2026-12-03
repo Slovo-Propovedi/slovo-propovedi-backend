@@ -92,6 +92,21 @@ CREATE TABLE feature_flag_override (
 );
 
 -- ---------------------------------------------------------------------------
+-- covers (server-computed colours + blurhash of a stored image)
+-- ---------------------------------------------------------------------------
+-- One row per stored image (`file_name` is the MinIO object name, unique).
+-- Colour/blurhash columns are nullable: a row may exist before values are
+-- computed and PATCH can reset a colour. Mirrors sql/migrations/016_covers.sql.
+CREATE TABLE covers (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    file_name character varying NOT NULL,
+    primary_color character varying,
+    bottom_color character varying,
+    blurhash character varying,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
 -- sermon
 -- ---------------------------------------------------------------------------
 CREATE TABLE sermon (
@@ -103,6 +118,8 @@ CREATE TABLE sermon (
     "youtube-url" character varying,
     artist character varying NOT NULL,
     artwork character varying NOT NULL,
+    -- Optional server-computed cover; takes precedence over artwork in responses.
+    cover_id uuid,
     book character varying,
     -- Chapter range support (OpenAPI 0.12.0): a single value stays a JSON
     -- number (3), a range becomes a JSON array ([10, 11]) — mirrors the
@@ -150,6 +167,8 @@ CREATE TABLE playlist (
     title character varying NOT NULL,
     description character varying NOT NULL,
     artwork character varying NOT NULL,
+    -- Optional server-computed cover; takes precedence over artwork in responses.
+    cover_id uuid,
     -- Full-text search vector (word-order-independent, relevance-ranked search
     -- via ts_rank). STORED GENERATED — PostgreSQL >= 12. The expression is the
     -- source of truth for the searchable fields/weights and MUST stay in sync
@@ -210,6 +229,8 @@ ALTER TABLE ONLY feature_flag
     ADD CONSTRAINT "PK_feature_flag_id" PRIMARY KEY (id);
 ALTER TABLE ONLY feature_flag_override
     ADD CONSTRAINT "PK_feature_flag_override_id" PRIMARY KEY (id);
+ALTER TABLE ONLY covers
+    ADD CONSTRAINT "PK_covers_id" PRIMARY KEY (id);
 
 -- ---------------------------------------------------------------------------
 -- Unique constraints
@@ -230,6 +251,8 @@ ALTER TABLE ONLY feature_flag
     ADD CONSTRAINT "UQ_feature_flag_key" UNIQUE (key);
 ALTER TABLE ONLY feature_flag_override
     ADD CONSTRAINT "UQ_feature_flag_override_pair" UNIQUE (flag_id, user_id);
+ALTER TABLE ONLY covers
+    ADD CONSTRAINT "UQ_covers_file_name" UNIQUE (file_name);
 
 -- ---------------------------------------------------------------------------
 -- Indexes (join-table FK lookups)
@@ -246,6 +269,9 @@ CREATE INDEX "IDX_sermon_search_vector" ON sermon USING gin (search_vector);
 CREATE INDEX "IDX_playlist_search_vector" ON playlist USING gin (search_vector);
 -- Index for per-user override lookups (GET /feature-flags/me reads by user_id) — mirrors migration 009.
 CREATE INDEX ix_feature_flag_override_user ON feature_flag_override USING btree (user_id);
+-- Cover FK lookups (joins embedding the cover) — mirrors migration 016.
+CREATE INDEX idx_sermon_cover_id ON sermon USING btree (cover_id);
+CREATE INDEX idx_playlist_cover_id ON playlist USING btree (cover_id);
 
 -- ---------------------------------------------------------------------------
 -- Foreign keys
@@ -258,6 +284,10 @@ ALTER TABLE ONLY section_playlists_playlist
     ADD CONSTRAINT "FK_39bacf40bb28fa91cdf8c3e1eab" FOREIGN KEY ("playlistId") REFERENCES playlist(id) ON DELETE CASCADE;
 ALTER TABLE ONLY section_playlists_playlist
     ADD CONSTRAINT "FK_7e60b48429a43494fcd98f0a70a" FOREIGN KEY ("sectionId") REFERENCES section(id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY sermon
+    ADD CONSTRAINT "FK_sermon_cover_id" FOREIGN KEY (cover_id) REFERENCES covers(id) ON DELETE SET NULL;
+ALTER TABLE ONLY playlist
+    ADD CONSTRAINT "FK_playlist_cover_id" FOREIGN KEY (cover_id) REFERENCES covers(id) ON DELETE SET NULL;
 ALTER TABLE ONLY revoked_refresh_token
     ADD CONSTRAINT "FK_revoked_refresh_token_user" FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE;
 ALTER TABLE ONLY feature_flag_override

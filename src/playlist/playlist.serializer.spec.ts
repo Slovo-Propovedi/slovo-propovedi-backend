@@ -10,6 +10,8 @@ import { PlaylistSermonJoinEntity } from './entities/playlist-sermon-join.entity
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { SermonService } from 'src/sermon/sermon.service';
+import { CoversService } from 'src/covers/covers.service';
+import { MinioService } from 'src/minio/minio.service';
 
 // Serializer-level guard: drive the REAL service normalizer and parse through
 // the GENERATED response schema. The service unit tests bypass
@@ -113,6 +115,14 @@ describe('PlaylistService serializer compatibility (generated schemas)', () => {
       providers: [
         PlaylistService,
         { provide: SermonService, useValue: {} },
+        { provide: CoversService, useValue: { assertExists: jest.fn() } },
+        {
+          provide: MinioService,
+          useValue: {
+            buildFileUrl: (fileName: string) =>
+              `https://files.test/files/${fileName}`,
+          },
+        },
         {
           provide: getRepositoryToken(PlaylistEntity),
           useValue: playlistRepository,
