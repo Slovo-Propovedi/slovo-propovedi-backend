@@ -35,4 +35,12 @@ export class CoverEntity {
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
+
+  /**
+   * When the image object was uploaded to MinIO (`lastModified`). Nullable:
+   * existing rows get it from the upload-date backfill, and only MinIO knows
+   * the value. Sorting places unknown dates last.
+   */
+  @Column({ name: 'file_uploaded_at', type: 'timestamptz', nullable: true })
+  fileUploadedAt: Date | null;
 }

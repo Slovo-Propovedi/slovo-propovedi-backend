@@ -19,6 +19,7 @@ const mockedAnalyzeCoverImage = analyzeCoverImage as jest.MockedFunction<
 >;
 
 const CREATED_AT = new Date('2026-12-03T10:00:00.000Z');
+const FILE_UPLOADED_AT = new Date('2026-12-01T08:30:00.000Z');
 
 const makeEntity = (overrides: Partial<CoverEntity> = {}): CoverEntity => ({
   id: 'cover-1',
@@ -27,6 +28,7 @@ const makeEntity = (overrides: Partial<CoverEntity> = {}): CoverEntity => ({
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
+  fileUploadedAt: FILE_UPLOADED_AT,
   createdAt: CREATED_AT,
   ...overrides,
 });
@@ -39,23 +41,22 @@ const ANALYSIS: CoverImageAnalysis = {
 
 describe('CoversService', () => {
   let repository: {
-    count: jest.Mock;
     create: jest.Mock;
-    find: jest.Mock;
+    createQueryBuilder: jest.Mock;
     findOne: jest.Mock;
     save: jest.Mock;
   };
   let minioService: {
     buildFileUrl: jest.Mock;
+    getObjectLastModified: jest.Mock;
     readThumbnailOrOriginal: jest.Mock;
   };
   let service: CoversService;
 
   beforeEach(() => {
     repository = {
-      count: jest.fn(),
       create: jest.fn((value: unknown) => value),
-      find: jest.fn(),
+      createQueryBuilder: jest.fn(),
       findOne: jest.fn(),
       save: jest.fn(),
     };
@@ -63,6 +64,7 @@ describe('CoversService', () => {
       buildFileUrl: jest.fn(
         (fileName: string) => `https://files.test/files/${fileName}`,
       ),
+      getObjectLastModified: jest.fn().mockResolvedValue(FILE_UPLOADED_AT),
       readThumbnailOrOriginal: jest.fn().mockResolvedValue(Buffer.from('img')),
     };
     service = new CoversService(
@@ -86,9 +88,13 @@ describe('CoversService', () => {
       const result = await service.create({ fileName: 'cover.jpg' });
 
       expect(result.created).toBe(true);
+      expect(minioService.getObjectLastModified).toHaveBeenCalledWith(
+        'cover.jpg',
+      );
       expect(repository.create).toHaveBeenCalledWith({
         fileName: 'cover.jpg',
         label: null,
+        fileUploadedAt: FILE_UPLOADED_AT,
         ...ANALYSIS,
       });
       expect(result.cover).toMatchObject({
@@ -99,6 +105,7 @@ describe('CoversService', () => {
         primaryColor: '#333333',
         bottomColor: '#444444',
         blurhash: 'computed-hash',
+        fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
         createdAt: CREATED_AT.toISOString(),
       });
     });
@@ -115,6 +122,7 @@ describe('CoversService', () => {
       expect(repository.create).toHaveBeenCalledWith({
         fileName: 'cover.jpg',
         label: 'Пасха',
+        fileUploadedAt: FILE_UPLOADED_AT,
         ...ANALYSIS,
       });
       expect(result.cover.label).toBe('Пасха');
@@ -318,14 +326,21 @@ describe('CoversService', () => {
         fileName: 'new-cover.jpg',
       });
 
+      expect(minioService.getObjectLastModified).toHaveBeenCalledWith(
+        'new-cover.jpg',
+      );
       expect(repository.save).toHaveBeenCalledWith(
-        expect.objectContaining({ fileName: 'new-cover.jpg' }),
+        expect.objectContaining({
+          fileName: 'new-cover.jpg',
+          fileUploadedAt: FILE_UPLOADED_AT,
+        }),
       );
       expect(result).toMatchObject({
         fileName: 'new-cover.jpg',
         primaryColor: ANALYSIS.primaryColor,
         bottomColor: ANALYSIS.bottomColor,
         blurhash: ANALYSIS.blurhash,
+        fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
       });
       expect(mockedAnalyzeCoverImage).toHaveBeenCalledWith(expect.any(Buffer), {
         x: 3,
@@ -395,20 +410,62 @@ describe('CoversService', () => {
       primaryColor: '#444444',
     });
 
-    it('returns the default page envelope (limit 30, offset 0)', async () => {
-      repository.find.mockResolvedValue([makeEntity(), second]);
-      repository.count.mockResolvedValue(2);
+    let queryBuilder: {
+      addOrderBy: jest.Mock;
+      getManyAndCount: jest.Mock;
+      orderBy: jest.Mock;
+      skip: jest.Mock;
+      take: jest.Mock;
+      where: jest.Mock;
+    };
+
+    beforeEach(() => {
+      queryBuilder = {
+        addOrderBy: jest.fn(),
+        getManyAndCount: jest.fn(),
+        orderBy: jest.fn(),
+        skip: jest.fn(),
+        take: jest.fn(),
+        where: jest.fn(),
+      };
+      for (const method of [
+        'addOrderBy',
+        'orderBy',
+        'skip',
+        'take',
+        'where',
+      ] as const) {
+        queryBuilder[method].mockReturnValue(queryBuilder);
+      }
+      repository.createQueryBuilder.mockReturnValue(queryBuilder);
+    });
+
+    it('defaults to the newest uploads and the default page envelope', async () => {
+      queryBuilder.getManyAndCount.mockResolvedValue([
+        [makeEntity(), second],
+        2,
+      ]);
 
       const result = await service.findAll({});
 
+      expect(repository.createQueryBuilder).toHaveBeenCalledWith('cover');
+      expect(queryBuilder.where).not.toHaveBeenCalled();
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'cover.file_uploaded_at',
+        'DESC',
+        'NULLS LAST',
+      );
+      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('cover.id', 'DESC');
+      expect(queryBuilder.skip).toHaveBeenCalledWith(0);
+      expect(queryBuilder.take).toHaveBeenCalledWith(30);
       expect(result.total).toBe(2);
       expect(result.limit).toBe(30);
       expect(result.offset).toBe(0);
-      expect(result.items).toHaveLength(2);
       expect(result.items[0]).toMatchObject({
         id: 'cover-1',
         fileName: 'cover.jpg',
         fileUrl: 'https://files.test/files/cover.jpg',
+        fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
       });
       expect(result.items[1]).toMatchObject({
         id: 'cover-2',
@@ -416,108 +473,98 @@ describe('CoversService', () => {
         label: 'Рождество',
         fileUrl: 'https://files.test/files/second.jpg',
       });
-      expect(repository.find).toHaveBeenCalledWith({
-        where: undefined,
-        skip: 0,
-        take: 30,
-        order: { createdAt: 'DESC', id: 'DESC' },
-      });
-      expect(repository.count).toHaveBeenCalledWith({ where: undefined });
     });
 
     it('applies the requested offset and limit to the page', async () => {
-      repository.find.mockResolvedValue([second]);
-      repository.count.mockResolvedValue(57);
+      queryBuilder.getManyAndCount.mockResolvedValue([[second], 57]);
 
       const result = await service.findAll({ limit: 10, offset: 40 });
 
-      expect(repository.find).toHaveBeenCalledWith({
-        where: undefined,
-        skip: 40,
-        take: 10,
-        order: { createdAt: 'DESC', id: 'DESC' },
-      });
+      expect(queryBuilder.skip).toHaveBeenCalledWith(40);
+      expect(queryBuilder.take).toHaveBeenCalledWith(10);
       expect(result.total).toBe(57);
       expect(result.limit).toBe(10);
       expect(result.offset).toBe(40);
       expect(result.items).toHaveLength(1);
     });
 
-    it('pages a deterministic newest-first order without gaps or duplicates', async () => {
+    it('sorts by name case-insensitively with the id tiebreaker', async () => {
+      queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
+
+      await service.findAll({ sortBy: 'name' });
+
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith(
+        'LOWER(COALESCE(cover.label, cover.file_name))',
+        'ASC',
+      );
+      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('cover.id', 'DESC');
+    });
+
+    it('sorts by uuid descending (newest uuidv7 first)', async () => {
+      queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
+
+      await service.findAll({ sortBy: 'id' });
+
+      expect(queryBuilder.orderBy).toHaveBeenCalledWith('cover.id', 'DESC');
+    });
+
+    it('keeps upload-date paging deterministic without gaps or duplicates', async () => {
       const newest = makeEntity({
         id: 'cover-3',
-        createdAt: new Date('2026-12-03T12:00:00.000Z'),
+        fileUploadedAt: new Date('2026-12-03T12:00:00.000Z'),
       });
       const middle = makeEntity({
         id: 'cover-2',
-        createdAt: new Date('2026-12-03T11:00:00.000Z'),
+        fileUploadedAt: new Date('2026-12-03T11:00:00.000Z'),
       });
       const oldest = makeEntity({
         id: 'cover-1',
-        createdAt: new Date('2026-12-03T10:00:00.000Z'),
+        fileUploadedAt: null,
       });
       const ordered = [newest, middle, oldest];
-
-      // The mocked repository honours the same ORDER BY/skip/take the service
-      // asks for, so walking the pages covers every row exactly once.
-      repository.find.mockImplementation(
-        (options: {
-          skip: number;
-          take: number;
-          order: { createdAt: string; id: string };
-        }) => {
-          expect(options.order).toEqual({ createdAt: 'DESC', id: 'DESC' });
-          return Promise.resolve(
-            ordered.slice(options.skip, options.skip + options.take),
-          );
-        },
+      let pageOffset = 0;
+      let pageTake = 0;
+      queryBuilder.skip.mockImplementation((value: number) => {
+        pageOffset = value;
+        return queryBuilder;
+      });
+      queryBuilder.take.mockImplementation((value: number) => {
+        pageTake = value;
+        return queryBuilder;
+      });
+      queryBuilder.getManyAndCount.mockImplementation(() =>
+        Promise.resolve([ordered.slice(pageOffset, pageOffset + pageTake), 3]),
       );
-      repository.count.mockResolvedValue(3);
 
       const first = await service.findAll({ limit: 1, offset: 0 });
-      const second = await service.findAll({ limit: 1, offset: 1 });
+      const secondPage = await service.findAll({ limit: 1, offset: 1 });
       const third = await service.findAll({ limit: 1, offset: 2 });
 
       expect(
-        [...first.items, ...second.items, ...third.items].map(
+        [...first.items, ...secondPage.items, ...third.items].map(
           (cover) => cover.id,
         ),
       ).toEqual(['cover-3', 'cover-2', 'cover-1']);
-      expect([first.total, second.total, third.total]).toEqual([3, 3, 3]);
+      expect([first.total, secondPage.total, third.total]).toEqual([3, 3, 3]);
     });
 
     it('clamps limit to 1..100 and offset to >= 0', async () => {
-      repository.find.mockResolvedValue([]);
-      repository.count.mockResolvedValue(0);
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
       await service.findAll({ limit: 500, offset: -3 });
-      expect(repository.find).toHaveBeenLastCalledWith({
-        where: undefined,
-        skip: 0,
-        take: 100,
-        order: { createdAt: 'DESC', id: 'DESC' },
-      });
+      expect(queryBuilder.skip).toHaveBeenLastCalledWith(0);
+      expect(queryBuilder.take).toHaveBeenLastCalledWith(100);
 
       await service.findAll({ limit: 0 });
-      expect(repository.find).toHaveBeenLastCalledWith({
-        where: undefined,
-        skip: 0,
-        take: 1,
-        order: { createdAt: 'DESC', id: 'DESC' },
-      });
+      expect(queryBuilder.skip).toHaveBeenLastCalledWith(0);
+      expect(queryBuilder.take).toHaveBeenLastCalledWith(1);
 
       await service.findAll({ limit: 7, offset: 0 });
-      expect(repository.find).toHaveBeenLastCalledWith({
-        where: undefined,
-        skip: 0,
-        take: 7,
-        order: { createdAt: 'DESC', id: 'DESC' },
-      });
+      expect(queryBuilder.take).toHaveBeenLastCalledWith(7);
     });
 
     it('returns an empty page when nothing matches', async () => {
-      repository.find.mockResolvedValue([]);
-      repository.count.mockResolvedValue(0);
+      queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
       const result = await service.findAll({ query: 'нет такой' });
 
@@ -525,26 +572,14 @@ describe('CoversService', () => {
     });
 
     it('searches label and fileName with a literal escaped pattern', async () => {
-      repository.find.mockResolvedValue([makeEntity()]);
-      repository.count.mockResolvedValue(1);
+      queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
 
       await service.findAll({ query: '  Пас%_ха  ' });
 
-      const options = repository.find.mock.calls[0][0] as {
-        where: Array<
-          Record<string, { _objectLiteralParameters?: { pattern?: string } }>
-        >;
-      };
-      expect(options.where).toHaveLength(2);
-      const labelCondition = options.where[0].label;
-      const fileNameCondition = options.where[1].fileName;
-      expect(labelCondition._objectLiteralParameters?.pattern).toBe(
-        '%Пас!%!_ха%',
+      expect(queryBuilder.where).toHaveBeenCalledWith(
+        "(cover.label ILIKE :pattern ESCAPE '!' OR cover.file_name ILIKE :pattern ESCAPE '!')",
+        { pattern: '%Пас!%!_ха%' },
       );
-      expect(fileNameCondition._objectLiteralParameters?.pattern).toBe(
-        '%Пас!%!_ха%',
-      );
-      expect(repository.count).toHaveBeenCalledWith({ where: options.where });
     });
   });
 

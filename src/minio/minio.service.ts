@@ -336,6 +336,19 @@ export class MinioService {
     return `${this.publicUri}/${MinioService.BUCKET_NAME}/${fileName}`;
   }
 
+  /**
+   * Upload date of a stored object as reported by MinIO (`lastModified`). Used
+   * as the cover's `file_uploaded_at`: `created_at` of the cover row says
+   * nothing about when the image itself was uploaded.
+   */
+  async getObjectLastModified(fileName: string): Promise<Date> {
+    const stat = await this.minioClient.statObject(
+      MinioService.BUCKET_NAME,
+      fileName,
+    );
+    return stat.lastModified;
+  }
+
   async getFileUrl(fileName: string): Promise<string> {
     return this.buildFileUrl(fileName);
   }

@@ -2,6 +2,7 @@ import { CoverEntity } from './entities/cover.entity';
 import { resolveArtwork, toNullableCoverResponse } from './cover.mapper';
 
 const CREATED_AT = new Date('2026-12-03T10:00:00.000Z');
+const FILE_UPLOADED_AT = new Date('2026-12-01T08:30:00.000Z');
 
 const buildFileUrl = (fileName: string) =>
   `https://files.test/files/${fileName}`;
@@ -13,6 +14,7 @@ const cover: CoverEntity = {
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
+  fileUploadedAt: FILE_UPLOADED_AT,
   createdAt: CREATED_AT,
 };
 
@@ -26,8 +28,17 @@ describe('cover mapper', () => {
       primaryColor: '#111111',
       bottomColor: '#222222',
       blurhash: 'blurhash',
+      fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
       createdAt: CREATED_AT.toISOString(),
     });
+  });
+
+  it('maps an unknown upload date to null', () => {
+    const noDate = { ...cover, fileUploadedAt: null };
+
+    expect(
+      toNullableCoverResponse(noDate, buildFileUrl)?.fileUploadedAt,
+    ).toBeNull();
   });
 
   it('maps a missing relation to null', () => {

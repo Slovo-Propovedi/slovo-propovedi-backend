@@ -1,0 +1,33 @@
+-- =============================================================================
+-- Migration 018: cover file upload date (2026-12-03)
+-- =============================================================================
+--
+-- Stores when the cover's image object was uploaded to MinIO (the object's
+-- `lastModified`). The covers list can be sorted by upload date, which is the
+-- product default ("новые сверху") — `created_at` is the row's own timestamp and
+-- says nothing about the image itself (a cover can be created long after the
+-- file was uploaded, or reused).
+--
+-- The column is nullable on purpose: existing rows get their value from the
+-- backfill script (`backfill-covers --fill-upload-dates`), and only the server
+-- can learn it by asking MinIO. Until then, sorting by upload date places those
+-- rows last (NULLS LAST) instead of dropping them.
+--
+-- APPLY BEFORE deploying the tag that serves the sortable-covers contract
+-- (OpenAPI 0.24.4): the covers module selects `file_uploaded_at` on every read,
+-- so the column must exist before the new code runs.
+--
+-- This migration is IDEMPOTENT — safe to run more than once:
+--   * ADD COLUMN IF NOT EXISTS
+--
+-- Fresh databases get the same column directly from sql/bootstrap.sql, so
+-- running this migration there is a no-op.
+--
+-- Run as the DB owner, e.g.:
+--   psql -h <host> -U <user> -d <db> -f sql/migrations/018_add_cover_file_uploaded_at.sql
+--
+-- REVERT (rollback on a broken deploy):
+--   ALTER TABLE covers DROP COLUMN IF EXISTS file_uploaded_at;
+-- =============================================================================
+
+ALTER TABLE covers ADD COLUMN IF NOT EXISTS file_uploaded_at timestamp with time zone;

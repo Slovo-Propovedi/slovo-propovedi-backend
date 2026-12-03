@@ -97,8 +97,10 @@ CREATE TABLE feature_flag_override (
 -- One row per stored image (`file_name` is the MinIO object name, unique).
 -- Colour/blurhash columns are nullable: a row may exist before values are
 -- computed and PATCH can reset a colour. `label` is a searchable display name
--- and never replaces `file_name`. Mirrors sql/migrations/016_covers.sql and
--- 017_add_cover_label.sql.
+-- and never replaces `file_name`. `file_uploaded_at` is the MinIO object's
+-- lastModified (nullable until the backfill fills it). Mirrors
+-- sql/migrations/016_covers.sql, 017_add_cover_label.sql and
+-- 018_add_cover_file_uploaded_at.sql.
 CREATE TABLE covers (
     id uuid DEFAULT uuidv7() NOT NULL,
     file_name character varying NOT NULL,
@@ -106,7 +108,8 @@ CREATE TABLE covers (
     primary_color character varying,
     bottom_color character varying,
     blurhash character varying,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    file_uploaded_at timestamp with time zone
 );
 
 -- ---------------------------------------------------------------------------

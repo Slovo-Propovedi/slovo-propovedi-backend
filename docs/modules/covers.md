@@ -28,6 +28,7 @@
 | `primary_color` | varchar | nullable, `#RRGGBB` |
 | `bottom_color` | varchar | nullable, `#RRGGBB` |
 | `blurhash` | varchar | nullable |
+| `file_uploaded_at` | timestamptz | nullable — дата загрузки файла в MinIO (`lastModified`); известна после create/PATCH и бэкфилла, иначе `NULL` |
 | `created_at` | timestamptz | NOT NULL, default `now()` |
 
 Одна картинка — одна запись обложки (`file_name` UNIQUE), поэтому
@@ -36,7 +37,11 @@
 необязательное название (до 100 символов, обрезается по краям): задаётся при
 создании, меняется и сбрасывается (`null`) через `PATCH`; оно используется
 только для поиска и никогда не заменяет `file_name`. Колонка добавляется
-миграцией `017_add_cover_label.sql` (см. ниже).
+миграцией `017_add_cover_label.sql`. `file_uploaded_at` — время загрузки самого
+изображения (`statObject().lastModified`), а не время создания записи
+(`created_at`); заполняется при `POST /covers`, при `PATCH` со сменой `fileName`
+и бэкфиллом, колонка добавляется миграцией
+`018_add_cover_file_uploaded_at.sql` (см. ниже).
 
 `SermonEntity` и `PlaylistEntity` получили nullable `cover_id` (FK →
 `covers(id)`, `ON DELETE SET NULL`) и связь `@ManyToOne cover`.
@@ -80,7 +85,7 @@
 
 | Эндпоинт | Guard | Назначение |
 |----------|-------|------------|
-| `GET /covers` | публичный | страница списка: `query` — поиск по `label`/`fileName` (регистронезависимое частичное совпадение), `limit` (1..100, default 30), `offset` (≥ 0, default 0). Ответ — `{ items, total, limit, offset }`, `total` — число обложек с учётом `query` |
+| `GET /covers` | публичный | страница списка: `query` — поиск по `label`/`fileName` (регистронезависимое частичное совпадение), `sortBy` — `name`/`uploadedAt`/`id` (по умолчанию `uploadedAt`), `limit` (1..100, default 30), `offset` (≥ 0, default 0). Ответ — `{ items, total, limit, offset }`, `total` — число обложек с учётом `query` |
 | `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash; необязательный `label`. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
 | `GET /covers/by-file/{fileName}` | публичный | обложка по имени объекта в bucket `files`; `404`, если обложка для файла не создана |
 | `GET /covers/{id}` | публичный | обложка по id; `404`, если нет |
@@ -98,30 +103,40 @@
 цвета по-прежнему сбрасывает цвет.
 
 `GET /covers` — страница списка для бесконечной прокрутки: `limit` (1..100,
-default 30), `offset` (≥ 0, default 0) и необязательный `query`. Поиск
-регистронезависимый и частичный (`ILIKE`) сразу по `label` **и** `fileName`;
-`%`/`_` из введённой строки экранируются и ищутся буквально, пустой `query`
-возвращает полный список. Фильтрация применяется **до** пагинации, поэтому
-`total` отражает число обложек с учётом `query`. Сервер отдаёт строки в
-детерминированном порядке `created_at DESC, id DESC` (новые сверху, `id` —
-тайбрейкер), поэтому offset-страницы бесконечной прокрутки не дублируют и не
-пропускают записи; контракт порядок при этом не фиксирует. `cover.id` стабилен
-при замене изображения через `PATCH fileName`, поэтому админ-страница может
-держать список по uuid.
+default 30), `offset` (≥ 0, default 0), необязательный `query` и `sortBy`.
+Поиск регистронезависимый и частичный (`ILIKE`) сразу по `label` **и**
+`fileName`; `%`/`_` из введённой строки экранируются и ищутся буквально, пустой
+`query` возвращает полный список. Фильтрация применяется **до** пагинации,
+поэтому `total` отражает число обложек с учётом `query`.
+
+Сортировка (`sortBy`), каждая опция завершается тайбрейкером `id DESC`, чтобы
+offset-страницы не дублировали и не пропускали записи:
+
+| `sortBy` | ORDER BY | Смысл |
+|----------|----------|-------|
+| `uploadedAt` (по умолчанию) | `file_uploaded_at DESC NULLS LAST, id DESC` | новые загрузки сверху; строки с неизвестной датой — в конце |
+| `name` | `LOWER(COALESCE(label, file_name)) ASC, id DESC` | A→Z без учёта регистра; `label`, иначе `fileName` |
+| `id` | `id DESC` | uuidv7 упорядочен по времени — новые первыми |
+
+`CoverDto` отдаёт `fileUploadedAt` (`null`, пока дата неизвестна) рядом с
+`createdAt` (время создания записи; сортировка по нему больше не поддерживается).
+`cover.id` стабилен при замене изображения через `PATCH fileName`, поэтому
+админ-страница может держать список по uuid.
 
 `GET /covers/by-file/{fileName}` — обложку конкретного файла.
 
 `PATCH` с `fileName` заменяет изображение обложки: сервер заново считает
 `primaryColor`, `bottomColor` и `blurhash` из нового файла (компоненты
-по умолчанию 3×2) и сохраняет их, после чего применяет явно переданные в том же
-запросе поля. Неизвестный файл → `404`, не-изображение → `400`, файл, у которого
+по умолчанию 3×2), обновляет `fileUploadedAt` по `lastModified` нового объекта
+и сохраняет их, после чего применяет явно переданные в том же запросе поля.
+Неизвестный файл → `404`, не-изображение → `400`, файл, у которого
 уже есть другая обложка (UNIQUE `file_name`) → `409`.
 
 `fileUrl` в ответе собирается на лету из `MINIO_PUBLIC_URI`
 (`MinioService.buildFileUrl`), поэтому смена публичного домена MinIO не требует
 обновления данных.
 
-## Миграция `label`
+## Миграции `label` и `file_uploaded_at`
 
 Колонка `label` добавляется миграцией `sql/migrations/017_add_cover_label.sql`
 (`ADD COLUMN IF NOT EXISTS`, идемпотентна; на fresh-bootstrap БД — no-op, так
@@ -129,6 +144,13 @@ default 30), `offset` (≥ 0, default 0) и необязательный `query`
 тега**: код читает и возвращает `label` в каждом ответе обложки, поэтому без
 колонки запросы упадут. Существующие строки остаются с `label = NULL` до
 первого `POST`/`PATCH`.
+
+Колонка `file_uploaded_at` добавляется миграцией
+`sql/migrations/018_add_cover_file_uploaded_at.sql` (тоже
+`ADD COLUMN IF NOT EXISTS` и mirror в `sql/bootstrap.sql`). **Применяйте её ДО
+деплоя тега**: модуль читает `file_uploaded_at` в каждом ответе и в `ORDER BY`
+сортировки по умолчанию. Существующие строки получают `NULL` до бэкфилла
+(см. ниже); сортировка `uploadedAt` ставит их в конец (`NULLS LAST`).
 
 ## Вложенный `cover` в ответах каталога
 
@@ -181,11 +203,24 @@ default 30), `offset` (≥ 0, default 0) и необязательный `query`
 |------|----------|
 | (без флага) | **dry-run по умолчанию**: читает БД/MinIO, печатает план по каждой строке, ничего не пишет |
 | `--apply` | создать обложки и записать `cover_id` |
+| `--fill-upload-dates` | вместо бэкфилла обложек заполнить `covers.file_uploaded_at` (дата загрузки файла в MinIO) у строк, где она `NULL` |
 | `-h`, `--help` | справка |
 
 Итог печатает: обработано строк, обложек создано/переиспользовано, сущностей
 связано, пропуски по причинам, ошибки по причинам. Повторный запуск с
 `--apply` — no-op: связанные строки в выборку не попадают.
+
+### Заполнение дат загрузки (`--fill-upload-dates`)
+
+Для строк `covers`, где `file_uploaded_at IS NULL`, скрипт делает
+`statObject(file_name)` в MinIO и сохраняет `lastModified`. Это бэкфилл после
+миграции 018: дату знает только хранилище, поэтому без него сортировка
+`uploadedAt` отправляет старые обложки в конец. Кандидаты читаются
+keyset-пагинацией (`id > lastId`, батчи по 50). По умолчанию — **dry-run**:
+печатает, какие даты будут записаны, и ничего не пишет; `--apply` сохраняет.
+Идемпотентно: заполненные строки в выборку больше не попадают. Если объекта
+нет в хранилище, строка пропускается (остаётся `NULL`) и может быть заполнена
+следующим запуском после восстановления файла.
 
 ### Запуск на сервере
 
@@ -201,6 +236,9 @@ ssh root@slovo-propovedi.ru
 docker exec slovo-backend node dist/scripts/backfill-covers.js
 # запись
 docker exec slovo-backend node dist/scripts/backfill-covers.js --apply
+# заполнить даты загрузки файлов (после миграции 018)
+docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-upload-dates
+docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-upload-dates --apply
 ```
 
 Если образ ещё не содержит `dist/scripts/backfill-covers.js` (релиз со скриптом

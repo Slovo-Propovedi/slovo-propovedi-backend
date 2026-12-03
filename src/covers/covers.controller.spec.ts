@@ -19,6 +19,7 @@ const COVER = {
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
+  fileUploadedAt: '2026-12-01T08:30:00.000Z',
   createdAt: '2026-12-03T10:00:00.000Z',
 };
 
@@ -123,11 +124,13 @@ describe('CoversController', () => {
       limit: 10,
       offset: 5,
       query: 'Пасха',
+      sortBy: 'name',
     });
     expect(service.findAll).toHaveBeenLastCalledWith({
       limit: 10,
       offset: 5,
       query: 'Пасха',
+      sortBy: 'name',
     });
   });
 

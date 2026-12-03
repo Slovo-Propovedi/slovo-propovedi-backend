@@ -7,11 +7,18 @@ import { Repository } from 'typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { CoversModule } from '../covers/covers.module';
 import { CoversService } from '../covers/covers.service';
+import { CoverEntity } from '../covers/entities/cover.entity';
 import { TypeOrmModule as RootTypeOrmModule } from '../db/typeorm.module';
+import { MinioModule } from '../minio/minio.module';
+import { MinioService } from '../minio/minio.service';
 import { PlaylistEntity } from '../playlist/entities/playlist.entity';
 import { SermonEntity } from '../sermon/entities/sermon.entity';
 import { runBackfillCovers, BackfillSummary } from './backfill-covers.runner';
 import { createBackfillSource } from './backfill-covers.source';
+import {
+  FillUploadDatesSummary,
+  runFillUploadDates,
+} from './fill-cover-upload-dates.runner';
 
 const BATCH_SIZE = 50;
 
@@ -32,19 +39,25 @@ const USAGE = `
 
 Флаги:
   --apply              записать обложки и cover_id в БД (без флага — только план)
+  --fill-upload-dates  вместо бэкфилла обложек заполнить file_uploaded_at
+                       (дата загрузки файла в MinIO) у строк, где она NULL;
+                       statObject каждого файла, идемпотентно, dry-run по умолчанию
   -h, --help           показать эту справку
 `;
 
 interface CliArgs {
   apply: boolean;
+  fillUploadDates: boolean;
   help: boolean;
 }
 
 const parseArgs = (argv: string[]): CliArgs => {
-  const args: CliArgs = { apply: false, help: false };
+  const args: CliArgs = { apply: false, fillUploadDates: false, help: false };
   for (const arg of argv) {
     if (arg === '--apply') {
       args.apply = true;
+    } else if (arg === '--fill-upload-dates') {
+      args.fillUploadDates = true;
     } else if (arg === '--help' || arg === '-h') {
       args.help = true;
     } else if (arg.startsWith('-')) {
@@ -80,6 +93,25 @@ const printSummary = (summary: BackfillSummary, apply: boolean): void => {
   }
 };
 
+const printFillSummary = (
+  summary: FillUploadDatesSummary,
+  apply: boolean,
+): void => {
+  console.log('');
+  console.log(
+    apply ? '📊 Итог (записано):' : '📊 Итог (dry-run, ничего не записано):',
+  );
+  console.log(`   обработано обложек: ${summary.processed}`);
+  console.log(
+    `   дат загрузки: ${apply ? 'записано' : 'будет записано'} ${summary.updated}`,
+  );
+  console.log(`   ошибок: ${summary.failed}`);
+  if (!apply) {
+    console.log('');
+    console.log('   Для записи повторите с --apply.');
+  }
+};
+
 /**
  * Standalone Nest context: config + the same TypeORM connection and covers
  * module the API boots with. No HTTP server, no controllers' routes — the
@@ -92,7 +124,8 @@ const printSummary = (summary: BackfillSummary, apply: boolean): void => {
     RootTypeOrmModule,
     AuthModule,
     CoversModule,
-    TypeOrmModule.forFeature([SermonEntity, PlaylistEntity]),
+    MinioModule,
+    TypeOrmModule.forFeature([SermonEntity, PlaylistEntity, CoverEntity]),
   ],
 })
 class BackfillCoversModule {}
@@ -109,6 +142,23 @@ const bootstrap = async (): Promise<void> => {
   });
 
   try {
+    console.log(`📄 Режим: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
+
+    if (args.fillUploadDates) {
+      const coverRepository = app.get<Repository<CoverEntity>>(
+        getRepositoryToken(CoverEntity),
+      );
+      const minioService = app.get(MinioService);
+      const summary = await runFillUploadDates({
+        apply: args.apply,
+        covers: coverRepository,
+        minio: minioService,
+        report: (line) => console.log(`   ${line}`),
+      });
+      printFillSummary(summary, args.apply);
+      return;
+    }
+
     const covers = app.get(CoversService);
     const sermonRepository = app.get<Repository<SermonEntity>>(
       getRepositoryToken(SermonEntity),
@@ -116,8 +166,6 @@ const bootstrap = async (): Promise<void> => {
     const playlistRepository = app.get<Repository<PlaylistEntity>>(
       getRepositoryToken(PlaylistEntity),
     );
-
-    console.log(`📄 Режим: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
 
     const summary = await runBackfillCovers({
       apply: args.apply,

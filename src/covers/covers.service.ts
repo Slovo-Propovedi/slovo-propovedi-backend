@@ -14,9 +14,10 @@ import {
   coversControllerFindAllQueryLimitMin,
   coversControllerFindAllQueryOffsetDefault,
   coversControllerFindAllQueryOffsetMin,
+  coversControllerFindAllQuerySortByDefault,
 } from 'src/generated';
 import { toInternalServerError } from 'src/shared/internal-error';
-import { FindOptionsWhere, Raw, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import {
   analyzeCoverImage,
   BlurhashComponents,
@@ -39,15 +40,39 @@ export interface CreateCoverResult {
 const escapeLikePattern = (value: string): string =>
   value.replace(/[!%_]/g, (character) => `!${character}`);
 
-// Case-insensitive partial match over the searchable cover fields. The search
-// term is escaped first, so `%`/`_` typed by the user are literal characters.
-const buildSearchCondition = (
-  term: string,
-): FindOptionsWhere<CoverEntity>[] => {
-  const pattern = `%${escapeLikePattern(term)}%`;
-  const matches = () =>
-    Raw((alias) => `${alias} ILIKE :pattern ESCAPE '!'`, { pattern });
-  return [{ label: matches() }, { fileName: matches() }];
+/** Cover list sort keys; the default matches the contract default. */
+export type CoverSortBy = 'name' | 'uploadedAt' | 'id';
+
+type CoverSortOrder = [
+  order: string,
+  direction: 'ASC' | 'DESC',
+  nulls?: 'NULLS FIRST' | 'NULLS LAST',
+];
+
+/**
+ * ORDER BY expressions per contract:
+ * - `name` — case-insensitive `COALESCE(label, file_name)` A→Z;
+ * - `uploadedAt` — upload date newest first, unknown dates last;
+ * - `id` — uuid descending (uuidv7 is time-ordered, so newest first).
+ * Every option ends with the `id DESC` tiebreaker so offset pagination stays
+ * deterministic and never duplicates or skips rows.
+ */
+const buildCoverSortOrders = (sortBy: CoverSortBy): CoverSortOrder[] => {
+  switch (sortBy) {
+    case 'name':
+      return [
+        ['LOWER(COALESCE(cover.label, cover.file_name))', 'ASC'],
+        ['cover.id', 'DESC'],
+      ];
+    case 'id':
+      return [['cover.id', 'DESC']];
+    case 'uploadedAt':
+    default:
+      return [
+        ['cover.file_uploaded_at', 'DESC', 'NULLS LAST'],
+        ['cover.id', 'DESC'],
+      ];
+  }
 };
 
 @Injectable()
@@ -79,9 +104,13 @@ export class CoversService {
       }
 
       const analysis = await this.analyze(dto.fileName, dto.blurhashComponents);
+      const fileUploadedAt = await this.minioService.getObjectLastModified(
+        dto.fileName,
+      );
       const cover = this.coversRepository.create({
         fileName: dto.fileName,
         label: dto.label ?? null,
+        fileUploadedAt,
         ...analysis,
       });
 
@@ -125,6 +154,7 @@ export class CoversService {
     query?: string;
     limit?: number;
     offset?: number;
+    sortBy?: CoverSortBy;
   }): Promise<CoversListResponse> {
     try {
       const limit = Math.min(
@@ -139,19 +169,32 @@ export class CoversService {
         coversControllerFindAllQueryOffsetMin,
       );
       const term = params.query?.trim();
-      const where = term ? buildSearchCondition(term) : undefined;
 
-      const [covers, total] = await Promise.all([
-        this.coversRepository.find({
-          where,
-          skip: offset,
-          take: limit,
-          // Offset pagination must walk a stable order, otherwise pages can
-          // duplicate or skip rows when the planner returns a different order.
-          order: { createdAt: 'DESC', id: 'DESC' },
-        }),
-        this.coversRepository.count({ where }),
-      ]);
+      const queryBuilder = this.coversRepository.createQueryBuilder('cover');
+      if (term) {
+        // Case-insensitive partial match over the searchable fields. The term
+        // is escaped first, so `%`/`_` typed by the user are literal.
+        queryBuilder.where(
+          "(cover.label ILIKE :pattern ESCAPE '!' OR cover.file_name ILIKE :pattern ESCAPE '!')",
+          { pattern: `%${escapeLikePattern(term)}%` },
+        );
+      }
+      const [primaryOrder, ...tiebreakers] = buildCoverSortOrders(
+        params.sortBy ?? coversControllerFindAllQuerySortByDefault,
+      );
+      queryBuilder.orderBy(...primaryOrder);
+      for (const [order, direction, nulls] of tiebreakers) {
+        if (nulls) {
+          queryBuilder.addOrderBy(order, direction, nulls);
+        } else {
+          queryBuilder.addOrderBy(order, direction);
+        }
+      }
+      // Offset pagination must walk a stable order, otherwise pages can
+      // duplicate or skip rows when the planner returns a different order.
+      queryBuilder.skip(offset).take(limit);
+
+      const [covers, total] = await queryBuilder.getManyAndCount();
 
       return {
         items: covers.map((cover) => this.toResponse(cover)),
@@ -227,6 +270,12 @@ export class CoversService {
         cover.primaryColor = analysis.primaryColor;
         cover.bottomColor = analysis.bottomColor;
         cover.blurhash = analysis.blurhash;
+        // The upload date belongs to the image, so swapping the image must
+        // refresh it; otherwise sorting by upload date would keep the old file's
+        // date.
+        cover.fileUploadedAt = await this.minioService.getObjectLastModified(
+          dto.fileName,
+        );
       }
       if (dto.label !== undefined) {
         cover.label = dto.label;

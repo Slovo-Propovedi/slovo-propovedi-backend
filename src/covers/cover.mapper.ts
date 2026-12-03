@@ -31,6 +31,7 @@ export const toCoverResponse = (
   primaryColor: cover.primaryColor,
   bottomColor: cover.bottomColor,
   blurhash: cover.blurhash,
+  fileUploadedAt: cover.fileUploadedAt?.toISOString() ?? null,
   createdAt: cover.createdAt.toISOString(),
 });
 
