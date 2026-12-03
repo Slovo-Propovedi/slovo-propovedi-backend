@@ -2,6 +2,12 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.21.0] - 2026-12-03
+
+### Features
+- add a searchable label to covers
+- backfill covers for existing artwork
+
 ## [0.20.0] - 2026-12-03
 
 ### Features
