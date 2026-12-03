@@ -115,6 +115,30 @@ describe('blurhash encoding', () => {
 
     expect(detailed.blurhash).not.toBe(smooth.blurhash);
   });
+
+  it('defaults to linear-light encoding when the flag is absent', async () => {
+    const png = await makePng(16, 16, (x) => (x < 8 ? RED : BLUE));
+
+    const omitted = await analyzeCoverImage(png, { x: 3, y: 2 });
+    const explicit = await analyzeCoverImage(png, {
+      linear: true,
+      x: 3,
+      y: 2,
+    });
+
+    expect(omitted.blurhash).toBe(explicit.blurhash);
+  });
+
+  it('honours linear:false by averaging gamma-space colours', async () => {
+    // A two-tone image is required: a uniform colour encodes identically in
+    // either space, while mixing exposes the difference.
+    const png = await makePng(16, 16, (x) => (x < 8 ? RED : BLUE));
+
+    const linear = await analyzeCoverImage(png, { linear: true, x: 3, y: 2 });
+    const gamma = await analyzeCoverImage(png, { linear: false, x: 3, y: 2 });
+
+    expect(gamma.blurhash).not.toBe(linear.blurhash);
+  });
 });
 
 describe('dominantColor', () => {

@@ -33,6 +33,8 @@ const QUANTIZATION_SHIFT = 4;
 export interface BlurhashComponents {
   x: number;
   y: number;
+  /** `false` averages gamma-space colours; omitted means linear light. */
+  linear?: boolean;
 }
 
 export interface CoverImageAnalysis {
@@ -188,6 +190,33 @@ export const dominantColor = (
   });
 };
 
+/** sRGB transfer curve — the inverse of the encoder's internal linearisation. */
+const linearToSrgbByte = (value: number): number => {
+  const clamped = Math.max(0, Math.min(1, value));
+  const encoded =
+    clamped <= 0.0031308
+      ? clamped * 12.92
+      : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  return Math.trunc(encoded * 255 + 0.5);
+};
+
+/**
+ * The npm encoder always linearises sRGB bytes before averaging. `linear: false`
+ * means "average gamma-space colours": pre-encoding every byte through the same
+ * transfer curve cancels that linearisation (up to byte rounding), so the
+ * encoder averages the raw sRGB values instead of linear light.
+ */
+const gammaSpacePixels = (data: Buffer): Uint8ClampedArray => {
+  const pixels = new Uint8ClampedArray(data.length);
+  for (let offset = 0; offset < data.length; offset += 4) {
+    pixels[offset] = linearToSrgbByte(data[offset] / 255);
+    pixels[offset + 1] = linearToSrgbByte(data[offset + 1] / 255);
+    pixels[offset + 2] = linearToSrgbByte(data[offset + 2] / 255);
+    pixels[offset + 3] = data[offset + 3];
+  }
+  return pixels;
+};
+
 /**
  * Computes every server-authoritative cover value from one image:
  * `bottomColor` from the bottom 10 source rows, `primaryColor` from the whole
@@ -219,8 +248,12 @@ export const analyzeCoverImage = async (
   );
 
   const blurSample = await decodeRgba(image, BLURHASH_SAMPLE_SIDE);
+  const blurPixels =
+    components.linear === false
+      ? gammaSpacePixels(blurSample.data)
+      : new Uint8ClampedArray(blurSample.data);
   const blurhash = encode(
-    new Uint8ClampedArray(blurSample.data),
+    blurPixels,
     blurSample.width,
     blurSample.height,
     components.x,

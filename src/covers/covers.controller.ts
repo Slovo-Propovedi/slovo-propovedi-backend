@@ -17,6 +17,7 @@ import { RolesGuard } from '../auth/guard/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/user-role.enum';
 import { IdParamDto } from '../shared/dto/id-param.dto';
+import { FileNameParamDto } from '../shared/dto/file-name-param.dto';
 import { CoversService } from './covers.service';
 import { CoverResponseDto } from './dto/cover-response.dto';
 import { CreateCoverDto } from './dto/create-cover.dto';
@@ -41,6 +42,26 @@ export class CoversController {
   ): Promise<CoverResponseDto> {
     const { cover, created } = await this.coversService.create(createCoverDto);
     response.status(created ? HttpStatus.CREATED : HttpStatus.OK);
+    return cover;
+  }
+
+  @Get()
+  @ZodResponse({ type: [CoverResponseDto] })
+  async findAll(): Promise<CoverResponseDto[]> {
+    return await this.coversService.findAll();
+  }
+
+  @Get('by-file/:fileName')
+  @ZodResponse({ type: CoverResponseDto })
+  async findByFileName(
+    @Param() params: FileNameParamDto,
+  ): Promise<CoverResponseDto> {
+    const cover = await this.coversService.findByFileName(params.fileName);
+    if (!cover) {
+      throw new NotFoundException(
+        `Cover for file "${params.fileName}" not found`,
+      );
+    }
     return cover;
   }
 

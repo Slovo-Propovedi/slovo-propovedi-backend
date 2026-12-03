@@ -60,6 +60,8 @@
 | `artist` | `maxLength: 200` | Имя автора/проповедника |
 | `book` | `maxLength: 100` | Название книги/главы |
 | `artwork` (sermon/playlist create/update) | `maxLength: 2048`, `pattern: ^(https?://.*)?$` | URL обложки или пустая строка; `javascript:`/`data:` отклоняются (stored XSS) |
+| `blurhash` (cover update) | `minLength: 6`, `maxLength: 90`, base83-charset | Клиент сохраняет пересчитанный BlurHash; длина/алфавит гарантируют, что декодер клиента сможет его прочитать |
+| `fileName` (cover update) | `maxLength: 255`, stored-object shape (`uuid.ext`) | Смена изображения обложки: значение становится ключом объекта MinIO, произвольные строки недопустимы |
 | `textFileUrl`, `audioUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://[^/]+/files/.+$`, nullable | URL собственного хранилища: любой https?://host, но путь начинается с `/files/` (bucket). Host **не** закреплён — переживает смену `MINIO_PUBLIC_URI` |
 | `youtubeUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://.+$`, nullable | Внешняя ссылка, без требования `/files/`; только http(s) — `z.url()` сам по себе пропускает `javascript:`/`data:` |
 | `urls[]` (invidious replace) | `maxItems: 100`, элемент `maxLength: 2048` | Список инстансов; каждый адрес — строка |
@@ -84,7 +86,7 @@
 | `user` | ✅ | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
 | аноним | ✅ | ❌ `401` (guarded) | ❌ `401` | ❌ `401` | ❌ `401` | ❌ `401` | ✅ `/me` (глобальные состояния), ❌ `401` (управление) |
 
-**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /files/:fileName`, `GET /covers/:id`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
+**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /files/:fileName`, `GET /covers`, `GET /covers/by-file/:fileName`, `GET /covers/:id`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
 
 ### Sermons
 
@@ -145,12 +147,14 @@
 
 | Эндпоинт | Guard | Метод контроллера | Метод сервиса |
 |----------|-------|-------------------|----------------|
-| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.create` (201 — создана, 200 — уже была) | `CoversService.create` — считает и сохраняет цвета + blurhash; идемпотентен по `fileName` |
+| `GET /covers` | публичный | `CoversController.findAll` | `CoversService.findAll` — все обложки (без пагинации, порядок не гарантируется) |
+| `GET /covers/by-file/:fileName` | публичный | `CoversController.findByFileName` (404, если нет) | `CoversService.findByFileName` |
+| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.create` (201 — создана, 200 — уже была) | `CoversService.create` — считает и сохраняет цвета + blurhash; `blurhashComponents` может нести `linear`; идемпотентен по `fileName` |
 | `GET /covers/:id` | публичный | `CoversController.findOne` (404, если нет) | `CoversService.findOne` |
-| `POST /covers/:id/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.recalculate` | `CoversService.recalculate` — считает и возвращает **без сохранения** |
-| `PATCH /covers/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.update` | `CoversService.update` — сохраняет `primaryColor`/`bottomColor` (`null` сбрасывает) |
+| `POST /covers/:id/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.recalculate` | `CoversService.recalculate` — считает и возвращает **без сохранения**; `blurhashComponents` (`x`, `y`, `linear`) |
+| `PATCH /covers/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.update` | `CoversService.update` — сохраняет `primaryColor`/`bottomColor` (`null` сбрасывает) и `blurhash` (base83, 6..90 символов); `fileName` заменяет изображение (пересчёт цветов + blurhash, явные поля применяются после), отсутствующий ключ не меняется |
 
-> ✅ Обложка хранит серверные цвета и BlurHash: `bottomColor` — доминанта нижней полосы в 10 исходных px, `primaryColor` — доминанта всего изображения (правило бренда `#f16031`: > 50% → брендовый hex, ≤ 50% → самый представленный не-брендовый цвет), `blurhash` — `blurhash` npm-энкодер по пикселям превью (по умолчанию **3×2** — мягче/размытее; клиент может передать `blurhashComponents` при create/recalculate). `POST /covers` идемпотентен по `fileName`: повторный вызов возвращает существующую запись (200) и не пересчитывает. `PATCH` меняет только цвета; BlurHash через PATCH не сохраняется. Ответы sermon/playlist/section содержат вложенный `cover: CoverDto | null`; при назначенной обложке `artwork` ответа берётся из `cover.fileUrl` (колонка `artwork` не перезаписывается). `coverId` в `POST/PATCH /sermons` и `/playlists` назначает/снимает обложку (`null`); несуществующий id → `404`. Подробности — [`../modules/covers.md`](../modules/covers.md).
+> ✅ Обложка хранит серверные цвета и BlurHash: `bottomColor` — доминанта нижней полосы в 10 исходных px, `primaryColor` — доминанта всего изображения (правило бренда `#f16031`: > 50% → брендовый hex, ≤ 50% → самый представленный не-брендовый цвет), `blurhash` — `blurhash` npm-энкодер по пикселям превью (по умолчанию **3×2** — мягче/размытее; клиент может передать `blurhashComponents` при create/recalculate, включая `linear` — по умолчанию линейная интерполяция, `false` — gamma-пространство sRGB). `POST /covers` идемпотентен по `fileName`: повторный вызов возвращает существующую запись (200) и не пересчитывает. `recalculate` ничего не сохраняет; `GET /covers` и `GET /covers/by-file/{fileName}` — публичные чтения; `PATCH` сохраняет цвета и `blurhash` (base83, 6..90 символов), а `fileName` заменяет изображение обложки с пересчётом и сохранением цветов/blurhash (id обложки стабилен, явные поля применяются после пересчёта), отсутствующий ключ не меняется. Ответы sermon/playlist/section содержат вложенный `cover: CoverDto | null`; при назначенной обложке `artwork` ответа берётся из `cover.fileUrl` (колонка `artwork` не перезаписывается). `coverId` в `POST/PATCH /sermons` и `/playlists` назначает/снимает обложку (`null`); несуществующий id → `404`. Подробности — [`../modules/covers.md`](../modules/covers.md).
 
 ### Auth
 

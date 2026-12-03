@@ -66,7 +66,8 @@
    RGBA-сэмплу `BLURHASH_SAMPLE_SIDE = 32` px. Компоненты — из запроса
    (`blurhashComponents`), по умолчанию **3×2**: заглушка должна быть мягкой,
    размытой, а не чётким превью; клиент может передать более детальные
-   компоненты.
+   компоненты. Флаг `blurhashComponents.linear` (по умолчанию `true`) включает
+   линейную интерполяцию; `false` усредняет цвета в gamma-пространстве sRGB.
 
 ## Эндпоинты
 
@@ -74,15 +75,33 @@
 
 | Эндпоинт | Guard | Назначение |
 |----------|-------|------------|
+| `GET /covers` | публичный | список всех обложек (порядок сервером не гарантируется) |
 | `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
+| `GET /covers/by-file/{fileName}` | публичный | обложка по имени объекта в bucket `files`; `404`, если обложка для файла не создана |
 | `GET /covers/{id}` | публичный | обложка по id; `404`, если нет |
-| `POST /covers/{id}/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | пересчитать цвета + blurhash и вернуть результат **без сохранения**; тело может нести `blurhashComponents` |
-| `PATCH /covers/{id}` | `AuthGuard` + `RolesGuard` (admin, moderator) | сохранить цвета (`primaryColor`/`bottomColor`); `null` сбрасывает, отсутствующий ключ не меняет. BlurHash через PATCH не меняется |
+| `POST /covers/{id}/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | пересчитать цвета + blurhash и вернуть результат **без сохранения**; тело может нести `blurhashComponents` (`x`, `y`, `linear`) |
+| `PATCH /covers/{id}` | `AuthGuard` + `RolesGuard` (admin, moderator) | сохранить цвета и BlurHash (`primaryColor`/`bottomColor`/`blurhash`) и/или заменить изображение (`fileName`); `null` сбрасывает цвет, отсутствующий ключ не меняет. `blurhash` принимается как base83-строка 6..90 символов |
 
 `POST /covers` идемпотентен: повторный вызов для того же `fileName` не создаёт
 дубликат и не пересчитывает значения — возвращает уже сохранённую запись
 (`200`). Гонка двух одновременных create разрешается UNIQUE-индексом на
 `file_name`: проигравший возвращает строку победителя.
+
+`POST /covers/{id}/recalculate` ничего не пишет: клиент показывает превью и
+сохраняет принятые цвета вместе с `blurhash` одним `PATCH /covers/{id}`.
+Отсутствующий в PATCH `blurhash` оставляет сохранённое значение; `null` для
+цвета по-прежнему сбрасывает цвет.
+
+`GET /covers` возвращает все обложки без пагинации (порядок сервером не
+гарантируется); `GET /covers/by-file/{fileName}` — обложку конкретного файла.
+`cover.id` стабилен при замене изображения через `PATCH fileName`, поэтому
+админ-страница может держать список по uuid.
+
+`PATCH` с `fileName` заменяет изображение обложки: сервер заново считает
+`primaryColor`, `bottomColor` и `blurhash` из нового файла (компоненты
+по умолчанию 3×2) и сохраняет их, после чего применяет явно переданные в том же
+запросе поля. Неизвестный файл → `404`, не-изображение → `400`, файл, у которого
+уже есть другая обложка (UNIQUE `file_name`) → `409`.
 
 `fileUrl` в ответе собирается на лету из `MINIO_PUBLIC_URI`
 (`MinioService.buildFileUrl`), поэтому смена публичного домена MinIO не требует
@@ -108,7 +127,7 @@
 ```
 src/covers/
 ├── covers.module.ts          # регистрация: CoverEntity + MinioModule + UsersModule
-├── covers.controller.ts      # 4 роута, auth как у files-записей
+├── covers.controller.ts      # 6 роутов, auth как у files-записей
 ├── covers.service.ts         # create/findOne/recalculate/update + assertExists
 ├── cover-analysis.ts         # sharp-декодирование, доминанта, blurhash
 ├── cover.mapper.ts           # CoverEntity → CoverDto, приоритет artwork

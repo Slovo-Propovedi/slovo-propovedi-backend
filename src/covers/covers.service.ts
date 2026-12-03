@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   Injectable,
   Logger,
@@ -91,10 +92,37 @@ export class CoversService {
     }
   }
 
+  /** All covers; the contract promises no server-side ordering. */
+  async findAll(): Promise<CoverResponse[]> {
+    try {
+      const covers = await this.coversRepository.find();
+      return covers.map((cover) => this.toResponse(cover));
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw toInternalServerError(this.logger, 'findAllCovers', error);
+    }
+  }
+
+  // Same "not found" contract as findOne; `file_name` is UNIQUE.
+  async findByFileName(fileName: string): Promise<CoverResponse | null> {
+    try {
+      const cover = await this.coversRepository.findOne({
+        where: { fileName },
+      });
+      return cover ? this.toResponse(cover) : null;
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw toInternalServerError(this.logger, 'findByFileNameCover', error);
+    }
+  }
+
   /**
    * Recomputes every value WITHOUT persisting anything. The client shows the
-   * result and saves the colours it accepts through PATCH (blurhash is not part
-   * of PATCH, so the previewed hash is informational only).
+   * result and saves the colours and BlurHash it accepts through PATCH.
    */
   async recalculate(
     id: string,
@@ -112,18 +140,39 @@ export class CoversService {
     }
   }
 
-  /** Persists colours only: `null` clears a value, an absent key keeps it. */
+  /**
+   * Persists provided values. A `fileName` swaps the image: the server
+   * recomputes colours + blurhash from the new file, then applies explicitly
+   * provided values on top. Absent keys and explicit nulls keep their old
+   * meaning (`null` still clears a colour).
+   */
   async update(
     id: string,
-    dto: { primaryColor?: string | null; bottomColor?: string | null },
+    dto: {
+      fileName?: string;
+      primaryColor?: string | null;
+      bottomColor?: string | null;
+      blurhash?: string;
+    },
   ): Promise<CoverResponse> {
     try {
       const cover = await this.getEntity(id);
+      if (dto.fileName !== undefined) {
+        await this.assertFileIsFree(id, dto.fileName);
+        const analysis = await this.analyze(dto.fileName);
+        cover.fileName = dto.fileName;
+        cover.primaryColor = analysis.primaryColor;
+        cover.bottomColor = analysis.bottomColor;
+        cover.blurhash = analysis.blurhash;
+      }
       if (dto.primaryColor !== undefined) {
         cover.primaryColor = dto.primaryColor;
       }
       if (dto.bottomColor !== undefined) {
         cover.bottomColor = dto.bottomColor;
+      }
+      if (dto.blurhash !== undefined) {
+        cover.blurhash = dto.blurhash;
       }
       const saved = await this.coversRepository.save(cover);
       return this.toResponse(saved);
@@ -132,6 +181,22 @@ export class CoversService {
         throw error;
       }
       throw toInternalServerError(this.logger, 'updateCover', error);
+    }
+  }
+
+  /** One file has exactly one cover (UNIQUE `file_name`); swapping to a file
+   * that already has another cover is a conflict, not a 500. */
+  private async assertFileIsFree(
+    coverId: string,
+    fileName: string,
+  ): Promise<void> {
+    const existing = await this.coversRepository.findOne({
+      where: { fileName },
+    });
+    if (existing && existing.id !== coverId) {
+      throw new ConflictException(
+        `Cover for file "${fileName}" already exists`,
+      );
     }
   }
 

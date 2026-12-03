@@ -25,6 +25,8 @@ describe('CoversController', () => {
   let controller: CoversController;
   let service: {
     create: jest.Mock;
+    findAll: jest.Mock;
+    findByFileName: jest.Mock;
     findOne: jest.Mock;
     recalculate: jest.Mock;
     update: jest.Mock;
@@ -33,6 +35,8 @@ describe('CoversController', () => {
   beforeEach(async () => {
     service = {
       create: jest.fn(),
+      findAll: jest.fn(),
+      findByFileName: jest.fn(),
       findOne: jest.fn(),
       recalculate: jest.fn(),
       update: jest.fn(),
@@ -84,24 +88,53 @@ describe('CoversController', () => {
     await expect(controller.findOne({ id: COVER.id })).resolves.toEqual(COVER);
   });
 
+  it('returns the cover for GET /covers/by-file/:fileName and 404s when absent', async () => {
+    service.findByFileName
+      .mockResolvedValueOnce(COVER)
+      .mockResolvedValueOnce(null);
+
+    await expect(
+      controller.findByFileName({ fileName: COVER.fileName }),
+    ).resolves.toEqual(COVER);
+    expect(service.findByFileName).toHaveBeenCalledWith(COVER.fileName);
+
+    await expect(
+      controller.findByFileName({ fileName: 'missing.jpg' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('returns every cover from GET /covers', async () => {
+    service.findAll.mockResolvedValue([COVER]);
+
+    await expect(controller.findAll()).resolves.toEqual([COVER]);
+  });
+
   it('delegates recalculate with the requested components', async () => {
     service.recalculate.mockResolvedValue(COVER);
 
     await controller.recalculate(
       { id: COVER.id },
-      { blurhashComponents: { x: 3, y: 3 } },
+      { blurhashComponents: { linear: true, x: 3, y: 3 } },
     );
 
-    expect(service.recalculate).toHaveBeenCalledWith(COVER.id, { x: 3, y: 3 });
+    expect(service.recalculate).toHaveBeenCalledWith(COVER.id, {
+      linear: true,
+      x: 3,
+      y: 3,
+    });
   });
 
-  it('delegates update to the service', async () => {
+  it('delegates update to the service, including a BlurHash', async () => {
     service.update.mockResolvedValue(COVER);
 
-    await controller.update({ id: COVER.id }, { bottomColor: '#abcdef' });
+    await controller.update(
+      { id: COVER.id },
+      { bottomColor: '#abcdef', blurhash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj' },
+    );
 
     expect(service.update).toHaveBeenCalledWith(COVER.id, {
       bottomColor: '#abcdef',
+      blurhash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
     });
   });
 
@@ -123,10 +156,16 @@ describe('CoversController', () => {
     }
   });
 
-  it('keeps GET /covers/:id public', () => {
+  it('keeps GET /covers, GET /covers/:id and GET /covers/by-file/:fileName public', () => {
     const reflector = new Reflector();
 
-    expect(reflector.get(ROLES_KEY, controller.findOne)).toBeUndefined();
-    expect(reflector.get('__guards__', controller.findOne)).toBeUndefined();
+    for (const handler of [
+      controller.findAll,
+      controller.findOne,
+      controller.findByFileName,
+    ]) {
+      expect(reflector.get(ROLES_KEY, handler)).toBeUndefined();
+      expect(reflector.get('__guards__', handler)).toBeUndefined();
+    }
   });
 });
