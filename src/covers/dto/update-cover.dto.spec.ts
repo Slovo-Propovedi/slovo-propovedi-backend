@@ -46,4 +46,24 @@ describe('UpdateCoverDto', () => {
       UpdateCoverDto.schema.safeParse({ fileName: 'cover.jpg' }).success,
     ).toBe(false);
   });
+
+  it('accepts a label and trims surrounding whitespace', () => {
+    const parsed = UpdateCoverDto.schema.safeParse({ label: '  Пасха  ' });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.label).toBe('Пасха');
+  });
+
+  it('accepts an explicit null label (clears it)', () => {
+    const parsed = UpdateCoverDto.schema.safeParse({ label: null });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.label).toBeNull();
+  });
+
+  it('rejects a label longer than 100 characters', () => {
+    expect(
+      UpdateCoverDto.schema.safeParse({ label: 'A'.repeat(101) }).success,
+    ).toBe(false);
+  });
 });

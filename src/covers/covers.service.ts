@@ -8,21 +8,47 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MinioService } from 'src/minio/minio.service';
+import {
+  coversControllerFindAllQueryLimitDefault,
+  coversControllerFindAllQueryLimitMax,
+  coversControllerFindAllQueryLimitMin,
+  coversControllerFindAllQueryOffsetDefault,
+  coversControllerFindAllQueryOffsetMin,
+} from 'src/generated';
 import { toInternalServerError } from 'src/shared/internal-error';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, Raw, Repository } from 'typeorm';
 import {
   analyzeCoverImage,
   BlurhashComponents,
   CoverImageAnalysis,
   DEFAULT_BLURHASH_COMPONENTS,
 } from './cover-analysis';
-import { CoverResponse, toCoverResponse } from './cover.mapper';
+import {
+  CoverResponse,
+  CoversListResponse,
+  toCoverResponse,
+} from './cover.mapper';
 import { CoverEntity } from './entities/cover.entity';
 
 export interface CreateCoverResult {
   cover: CoverResponse;
   created: boolean;
 }
+
+/** Escapes LIKE metacharacters so a search term is matched literally. */
+const escapeLikePattern = (value: string): string =>
+  value.replace(/[!%_]/g, (character) => `!${character}`);
+
+// Case-insensitive partial match over the searchable cover fields. The search
+// term is escaped first, so `%`/`_` typed by the user are literal characters.
+const buildSearchCondition = (
+  term: string,
+): FindOptionsWhere<CoverEntity>[] => {
+  const pattern = `%${escapeLikePattern(term)}%`;
+  const matches = () =>
+    Raw((alias) => `${alias} ILIKE :pattern ESCAPE '!'`, { pattern });
+  return [{ label: matches() }, { fileName: matches() }];
+};
 
 @Injectable()
 export class CoversService {
@@ -41,6 +67,7 @@ export class CoversService {
    */
   async create(dto: {
     fileName: string;
+    label?: string;
     blurhashComponents?: BlurhashComponents;
   }): Promise<CreateCoverResult> {
     try {
@@ -54,6 +81,7 @@ export class CoversService {
       const analysis = await this.analyze(dto.fileName, dto.blurhashComponents);
       const cover = this.coversRepository.create({
         fileName: dto.fileName,
+        label: dto.label ?? null,
         ...analysis,
       });
 
@@ -92,11 +120,45 @@ export class CoversService {
     }
   }
 
-  /** All covers; the contract promises no server-side ordering. */
-  async findAll(): Promise<CoverResponse[]> {
+  /** A page of covers (newest contract: `{ items, total, limit, offset }`). */
+  async findAll(params: {
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<CoversListResponse> {
     try {
-      const covers = await this.coversRepository.find();
-      return covers.map((cover) => this.toResponse(cover));
+      const limit = Math.min(
+        Math.max(
+          params.limit ?? coversControllerFindAllQueryLimitDefault,
+          coversControllerFindAllQueryLimitMin,
+        ),
+        coversControllerFindAllQueryLimitMax,
+      );
+      const offset = Math.max(
+        params.offset ?? coversControllerFindAllQueryOffsetDefault,
+        coversControllerFindAllQueryOffsetMin,
+      );
+      const term = params.query?.trim();
+      const where = term ? buildSearchCondition(term) : undefined;
+
+      const [covers, total] = await Promise.all([
+        this.coversRepository.find({
+          where,
+          skip: offset,
+          take: limit,
+          // Offset pagination must walk a stable order, otherwise pages can
+          // duplicate or skip rows when the planner returns a different order.
+          order: { createdAt: 'DESC', id: 'DESC' },
+        }),
+        this.coversRepository.count({ where }),
+      ]);
+
+      return {
+        items: covers.map((cover) => this.toResponse(cover)),
+        total,
+        limit,
+        offset,
+      };
     } catch (error) {
       if (error instanceof HttpException) {
         throw error;
@@ -150,6 +212,7 @@ export class CoversService {
     id: string,
     dto: {
       fileName?: string;
+      label?: string | null;
       primaryColor?: string | null;
       bottomColor?: string | null;
       blurhash?: string;
@@ -164,6 +227,9 @@ export class CoversService {
         cover.primaryColor = analysis.primaryColor;
         cover.bottomColor = analysis.bottomColor;
         cover.blurhash = analysis.blurhash;
+      }
+      if (dto.label !== undefined) {
+        cover.label = dto.label;
       }
       if (dto.primaryColor !== undefined) {
         cover.primaryColor = dto.primaryColor;

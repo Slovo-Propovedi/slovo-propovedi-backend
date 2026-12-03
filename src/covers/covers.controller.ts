@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -20,7 +21,9 @@ import { IdParamDto } from '../shared/dto/id-param.dto';
 import { FileNameParamDto } from '../shared/dto/file-name-param.dto';
 import { CoversService } from './covers.service';
 import { CoverResponseDto } from './dto/cover-response.dto';
+import { CoversListResponseDto } from './dto/covers-list-response.dto';
 import { CreateCoverDto } from './dto/create-cover.dto';
+import { FindAllCoversQueryDto } from './dto/find-all-covers-query.dto';
 import { RecalculateCoverDto } from './dto/recalculate-cover.dto';
 import { UpdateCoverDto } from './dto/update-cover.dto';
 
@@ -46,9 +49,11 @@ export class CoversController {
   }
 
   @Get()
-  @ZodResponse({ type: [CoverResponseDto] })
-  async findAll(): Promise<CoverResponseDto[]> {
-    return await this.coversService.findAll();
+  @ZodResponse({ type: CoversListResponseDto })
+  async findAll(
+    @Query() query: FindAllCoversQueryDto,
+  ): Promise<CoversListResponseDto> {
+    return await this.coversService.findAll(query);
   }
 
   @Get('by-file/:fileName')

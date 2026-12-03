@@ -5,7 +5,7 @@
  * REST API сервиса «Слово.Проповеди».
  * Позволяет управлять проповедями, плейлистами, разделами, загружать файлы и работать с пользователями.
  *
- * OpenAPI spec version: 0.24.2
+ * OpenAPI spec version: 0.24.3
  */
 import * as zod from 'zod';
 
@@ -225,6 +225,12 @@ export const SectionControllerCreateResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -292,6 +298,12 @@ export const SectionControllerCreateResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -462,6 +474,12 @@ export const SectionControllerFindAllResponse = zod.strictObject({
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                   ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                  ),
                 primaryColor: zod
                   .string()
                   .regex(
@@ -529,6 +547,12 @@ export const SectionControllerFindAllResponse = zod.strictObject({
                       .string()
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                       ),
                     primaryColor: zod
                       .string()
@@ -714,6 +738,12 @@ export const SectionControllerFindOneResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -781,6 +811,12 @@ export const SectionControllerFindOneResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -983,6 +1019,12 @@ export const SectionControllerUpdateResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -1050,6 +1092,12 @@ export const SectionControllerUpdateResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -1283,6 +1331,12 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
           .describe(
             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
           ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
         primaryColor: zod
           .string()
           .regex(playlistControllerCreateResponseCoverOnePrimaryColorRegExp)
@@ -1363,6 +1417,12 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                   ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                  ),
                 primaryColor: zod
                   .string()
                   .regex(
@@ -1430,6 +1490,12 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                       .string()
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                       ),
                     primaryColor: zod
                       .string()
@@ -1550,6 +1616,12 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
               .string()
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
               ),
             primaryColor: zod
               .string()
@@ -1750,6 +1822,12 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -1834,6 +1912,12 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                       ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                      ),
                     primaryColor: zod
                       .string()
                       .regex(
@@ -1901,6 +1985,12 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                           .string()
                           .describe(
                             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        label: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                           ),
                         primaryColor: zod
                           .string()
@@ -2021,6 +2111,12 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -2189,6 +2285,12 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
           .describe(
             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
           ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
         primaryColor: zod
           .string()
           .regex(playlistControllerFindOneResponseCoverOnePrimaryColorRegExp)
@@ -2269,6 +2371,12 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                   ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                  ),
                 primaryColor: zod
                   .string()
                   .regex(
@@ -2336,6 +2444,12 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                       .string()
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                       ),
                     primaryColor: zod
                       .string()
@@ -2456,6 +2570,12 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
               .string()
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
               ),
             primaryColor: zod
               .string()
@@ -2652,6 +2772,12 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
           .describe(
             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
           ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
         primaryColor: zod
           .string()
           .regex(playlistControllerUpdateResponseCoverOnePrimaryColorRegExp)
@@ -2732,6 +2858,12 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                   ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                  ),
                 primaryColor: zod
                   .string()
                   .regex(
@@ -2799,6 +2931,12 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                       .string()
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                       ),
                     primaryColor: zod
                       .string()
@@ -2919,6 +3057,12 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
               .string()
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+              ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
               ),
             primaryColor: zod
               .string()
@@ -3240,6 +3384,12 @@ export const SermonControllerCreateResponse = zod.strictObject({
           .describe(
             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
           ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
         primaryColor: zod
           .string()
           .regex(sermonControllerCreateResponseCoverOnePrimaryColorRegExp)
@@ -3325,6 +3475,12 @@ export const SermonControllerCreateResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -3409,6 +3565,12 @@ export const SermonControllerCreateResponse = zod.strictObject({
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                       ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                      ),
                     primaryColor: zod
                       .string()
                       .regex(
@@ -3476,6 +3638,12 @@ export const SermonControllerCreateResponse = zod.strictObject({
                           .string()
                           .describe(
                             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        label: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                           ),
                         primaryColor: zod
                           .string()
@@ -3596,6 +3764,12 @@ export const SermonControllerCreateResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -3846,6 +4020,12 @@ export const SermonControllerFindAllResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -3939,6 +4119,12 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                   ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                  ),
                 primaryColor: zod
                   .string()
                   .regex(
@@ -4023,6 +4209,12 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                           .describe(
                             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                           ),
+                        label: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                          ),
                         primaryColor: zod
                           .string()
                           .regex(
@@ -4092,6 +4284,12 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                               .string()
                               .describe(
                                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                              ),
+                            label: zod
+                              .string()
+                              .nullable()
+                              .describe(
+                                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                               ),
                             primaryColor: zod
                               .string()
@@ -4212,6 +4410,12 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                       .string()
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                      ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                       ),
                     primaryColor: zod
                       .string()
@@ -4415,6 +4619,12 @@ export const SermonControllerFindOneResponse = zod.strictObject({
           .describe(
             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
           ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
         primaryColor: zod
           .string()
           .regex(sermonControllerFindOneResponseCoverOnePrimaryColorRegExp)
@@ -4500,6 +4710,12 @@ export const SermonControllerFindOneResponse = zod.strictObject({
               .describe(
                 'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
               ),
+            label: zod
+              .string()
+              .nullable()
+              .describe(
+                'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+              ),
             primaryColor: zod
               .string()
               .regex(
@@ -4584,6 +4800,12 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                       .describe(
                         'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
                       ),
+                    label: zod
+                      .string()
+                      .nullable()
+                      .describe(
+                        'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+                      ),
                     primaryColor: zod
                       .string()
                       .regex(
@@ -4651,6 +4873,12 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                           .string()
                           .describe(
                             'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                          ),
+                        label: zod
+                          .string()
+                          .nullable()
+                          .describe(
+                            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                           ),
                         primaryColor: zod
                           .string()
@@ -4771,6 +4999,12 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                   .string()
                   .describe(
                     'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+                  ),
+                label: zod
+                  .string()
+                  .nullable()
+                  .describe(
+                    'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
                   ),
                 primaryColor: zod
                   .string()
@@ -5432,51 +5666,105 @@ export const FeatureFlagsControllerDeleteOverrideResponse = zod.void();
  * Список всех обложек.
  * @summary Список обложек
  */
-export const coversControllerFindAllResponsePrimaryColorRegExp = new RegExp(
-  '^#[0-9a-fA-F]{6}$',
-);
-export const coversControllerFindAllResponseBottomColorRegExp = new RegExp(
-  '^#[0-9a-fA-F]{6}$',
-);
+export const coversControllerFindAllQueryQueryMax = 100;
 
-export const CoversControllerFindAllResponseItem = zod.strictObject({
-  id: zod.uuid(),
-  fileName: zod.string().describe('Имя объекта в bucket `files` (MinIO).'),
-  fileUrl: zod
+export const coversControllerFindAllQueryLimitDefault = 30;
+export const coversControllerFindAllQueryLimitMin = 1;
+export const coversControllerFindAllQueryLimitMax = 100;
+
+export const coversControllerFindAllQueryOffsetDefault = 0;
+export const coversControllerFindAllQueryOffsetMin = 0;
+
+export const CoversControllerFindAllQueryParams = zod.strictObject({
+  query: zod
     .string()
-    .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
-  primaryColor: zod
-    .string()
-    .regex(coversControllerFindAllResponsePrimaryColorRegExp)
-    .nullable()
+    .max(coversControllerFindAllQueryQueryMax)
+    .optional()
     .describe(
-      'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+      'Поиск по обложкам: регистронезависимое частичное совпадение по названию (label) или имени файла (fileName). Без параметра возвращаются все обложки.',
     ),
-  bottomColor: zod
-    .string()
-    .regex(coversControllerFindAllResponseBottomColorRegExp)
-    .nullable()
+  limit: zod
+    .int()
+    .min(coversControllerFindAllQueryLimitMin)
+    .max(coversControllerFindAllQueryLimitMax)
+    .default(coversControllerFindAllQueryLimitDefault)
     .describe(
-      'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+      'Сколько обложек вернуть за раз (страница бесконечной прокрутки)',
     ),
-  blurhash: zod
-    .string()
-    .nullable()
-    .describe(
-      'BlurHash обложки — вычисляется бэкендом из миниатюры или сохраняется из клиентского пересчёта через PATCH; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов и режим интерполяции задаются при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2 и линейная интерполяция), визуальный результат клиент получает через собственный декодер.',
-    ),
-  createdAt: zod.iso
-    .datetime({ offset: true })
-    .describe('Дата создания записи обложки'),
+  offset: zod
+    .int()
+    .min(coversControllerFindAllQueryOffsetMin)
+    .default(coversControllerFindAllQueryOffsetDefault)
+    .describe('Смещение от начала списка'),
 });
-export const CoversControllerFindAllResponse = zod.array(
-  CoversControllerFindAllResponseItem,
-);
+
+export const coversControllerFindAllResponseItemsItemPrimaryColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+export const coversControllerFindAllResponseItemsItemBottomColorRegExp =
+  new RegExp('^#[0-9a-fA-F]{6}$');
+
+export const CoversControllerFindAllResponse = zod
+  .strictObject({
+    items: zod.array(
+      zod.strictObject({
+        id: zod.uuid(),
+        fileName: zod
+          .string()
+          .describe('Имя объекта в bucket `files` (MinIO).'),
+        fileUrl: zod
+          .string()
+          .describe(
+            'Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.',
+          ),
+        label: zod
+          .string()
+          .nullable()
+          .describe(
+            'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+          ),
+        primaryColor: zod
+          .string()
+          .regex(coversControllerFindAllResponseItemsItemPrimaryColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет изображения в целом (hex `#RRGGBB`); null, пока цвет не посчитан.',
+          ),
+        bottomColor: zod
+          .string()
+          .regex(coversControllerFindAllResponseItemsItemBottomColorRegExp)
+          .nullable()
+          .describe(
+            'Основной цвет нижней полосы обложки (hex `#RRGGBB`); используется клиентами для фона и градиента. null, пока цвет не посчитан.',
+          ),
+        blurhash: zod
+          .string()
+          .nullable()
+          .describe(
+            'BlurHash обложки — вычисляется бэкендом из миниатюры или сохраняется из клиентского пересчёта через PATCH; null, пока не сгенерирован. Хэш кодируется из пикселей изображения; количество компонентов и режим интерполяции задаются при создании/пересчёте (`blurhashComponents`, по умолчанию 3×2 и линейная интерполяция), визуальный результат клиент получает через собственный декодер.',
+          ),
+        createdAt: zod.iso
+          .datetime({ offset: true })
+          .describe('Дата создания записи обложки'),
+      }),
+    ),
+    total: zod
+      .int()
+      .describe(
+        'Общее число обложек, удовлетворяющих запросу (с учётом query).',
+      ),
+    limit: zod.int().describe('Применённый размер страницы.'),
+    offset: zod.int().describe('Применённое смещение.'),
+  })
+  .describe(
+    'Страница списка обложек для бесконечной прокрутки; total позволяет вычислить конец списка.',
+  );
 
 /**
  * Запись создаётся автоматически при выборе файла: сервер сразу вычисляет оба цвета — цвет нижней полосы миниатюры и основной цвет целого изображения (с учётом брендовой метки). Если обложка с таким fileName уже существует, возвращается существующая запись (200) — повторное использование картинки не создаёт дубликат. Параметры генерации BlurHash (`blurhashComponents`) клиент передаёт сам и запоминает последние использованные настройки.
  * @summary Создать обложку
  */
+export const coversControllerCreateBodyLabelMax = 100;
+
 export const coversControllerCreateBodyBlurhashComponentsXDefault = 3;
 export const coversControllerCreateBodyBlurhashComponentsXMin = 1;
 export const coversControllerCreateBodyBlurhashComponentsXMax = 9;
@@ -5493,6 +5781,11 @@ export const CoversControllerCreateBody = zod.strictObject({
     .describe(
       'Имя объекта в bucket `files`, ранее загруженного через `POST /files`.',
     ),
+  label: zod
+    .string()
+    .max(coversControllerCreateBodyLabelMax)
+    .optional()
+    .describe('Название обложки при создании; можно не передавать.'),
   blurhashComponents: zod
     .strictObject({
       x: zod
@@ -5533,6 +5826,12 @@ export const CoversControllerCreateResponse = zod.strictObject({
   fileUrl: zod
     .string()
     .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  label: zod
+    .string()
+    .nullable()
+    .describe(
+      'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+    ),
   primaryColor: zod
     .string()
     .regex(coversControllerCreateResponsePrimaryColorRegExp)
@@ -5577,6 +5876,12 @@ export const CoversControllerFindByFileNameResponse = zod.strictObject({
   fileUrl: zod
     .string()
     .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  label: zod
+    .string()
+    .nullable()
+    .describe(
+      'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+    ),
   primaryColor: zod
     .string()
     .regex(coversControllerFindByFileNameResponsePrimaryColorRegExp)
@@ -5622,6 +5927,12 @@ export const CoversControllerFindOneResponse = zod.strictObject({
   fileUrl: zod
     .string()
     .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  label: zod
+    .string()
+    .nullable()
+    .describe(
+      'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+    ),
   primaryColor: zod
     .string()
     .regex(coversControllerFindOneResponsePrimaryColorRegExp)
@@ -5655,6 +5966,8 @@ export const CoversControllerUpdateParams = zod.strictObject({
   id: zod.uuid(),
 });
 
+export const coversControllerUpdateBodyLabelMax = 100;
+
 export const coversControllerUpdateBodyPrimaryColorRegExp = new RegExp(
   '^#[0-9a-fA-F]{6}$',
 );
@@ -5671,6 +5984,11 @@ export const CoversControllerUpdateBody = zod.strictObject({
     .describe(
       'Смена изображения обложки: имя объекта в bucket `files`, ранее загруженного через POST /files. При передаче сервер заново вычисляет primaryColor, bottomColor и blurhash из нового файла и СОХРАНЯЕТ их; явно переданные цвета применяются после пересчёта.',
     ),
+  label: zod
+    .string()
+    .max(coversControllerUpdateBodyLabelMax)
+    .nullish()
+    .describe('Название обложки; null сбрасывает значение.'),
   primaryColor: zod
     .string()
     .regex(coversControllerUpdateBodyPrimaryColorRegExp)
@@ -5708,6 +6026,12 @@ export const CoversControllerUpdateResponse = zod.strictObject({
   fileUrl: zod
     .string()
     .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  label: zod
+    .string()
+    .nullable()
+    .describe(
+      'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+    ),
   primaryColor: zod
     .string()
     .regex(coversControllerUpdateResponsePrimaryColorRegExp)
@@ -5792,6 +6116,12 @@ export const CoversControllerRecalculateResponse = zod.strictObject({
   fileUrl: zod
     .string()
     .describe('Публичный URL файла: `${MINIO_PUBLIC_URI}/files/<fileName>`.'),
+  label: zod
+    .string()
+    .nullable()
+    .describe(
+      'Название обложки для поиска в админке; fileName не меняется. null, если название не задано.',
+    ),
   primaryColor: zod
     .string()
     .regex(coversControllerRecalculateResponsePrimaryColorRegExp)

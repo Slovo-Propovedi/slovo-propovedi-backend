@@ -15,6 +15,7 @@ const COVER = {
   id: 'cover-1',
   fileName: 'cover.jpg',
   fileUrl: 'https://files.test/files/cover.jpg',
+  label: null,
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
@@ -103,10 +104,31 @@ describe('CoversController', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('returns every cover from GET /covers', async () => {
-    service.findAll.mockResolvedValue([COVER]);
+  it('returns a covers page and delegates the query to the service', async () => {
+    const page = {
+      items: [COVER],
+      total: 1,
+      limit: 30,
+      offset: 0,
+    };
+    service.findAll.mockResolvedValue(page);
 
-    await expect(controller.findAll()).resolves.toEqual([COVER]);
+    await expect(controller.findAll({ limit: 30, offset: 0 })).resolves.toEqual(
+      page,
+    );
+    expect(service.findAll).toHaveBeenCalledWith({ limit: 30, offset: 0 });
+
+    service.findAll.mockResolvedValue({ ...page, total: 0 });
+    await controller.findAll({
+      limit: 10,
+      offset: 5,
+      query: 'Пасха',
+    });
+    expect(service.findAll).toHaveBeenLastCalledWith({
+      limit: 10,
+      offset: 5,
+      query: 'Пасха',
+    });
   });
 
   it('delegates recalculate with the requested components', async () => {

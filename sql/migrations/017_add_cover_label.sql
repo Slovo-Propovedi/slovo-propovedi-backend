@@ -1,0 +1,30 @@
+-- =============================================================================
+-- Migration 017: searchable cover label (2026-12-03)
+-- =============================================================================
+--
+-- Adds a human-readable `label` to covers so admins can find a specific cover
+-- by name on the «Обложки» page and in the sermon/playlist attach UI. The
+-- storage object key (`file_name`) stays untouched — it is the identity of the
+-- image and must not be edited.
+--
+-- APPLY BEFORE deploying the tag that serves the label/search contract
+-- (OpenAPI 0.24.3): the covers module selects/returns `label` on every read and
+-- filters by it, so the column must exist before the new code runs.
+--
+-- The label is nullable: existing rows have no name until it is set through
+-- POST/PATCH /covers.
+--
+-- This migration is IDEMPOTENT — safe to run more than once:
+--   * ADD COLUMN IF NOT EXISTS
+--
+-- Fresh databases get the same column directly from sql/bootstrap.sql, so
+-- running this migration there is a no-op.
+--
+-- Run as the DB owner, e.g.:
+--   psql -h <host> -U <user> -d <db> -f sql/migrations/017_add_cover_label.sql
+--
+-- REVERT (rollback on a broken deploy):
+--   ALTER TABLE covers DROP COLUMN IF EXISTS label;
+-- =============================================================================
+
+ALTER TABLE covers ADD COLUMN IF NOT EXISTS label character varying;

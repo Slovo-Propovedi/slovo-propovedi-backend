@@ -24,6 +24,7 @@
 |---------|-----|-------------|
 | `id` | uuid | PK, default `uuidv7()` |
 | `file_name` | varchar | NOT NULL, **UNIQUE** — имя объекта в bucket `files` |
+| `label` | varchar | nullable — человекочитаемое название обложки для поиска; `file_name` не меняется |
 | `primary_color` | varchar | nullable, `#RRGGBB` |
 | `bottom_color` | varchar | nullable, `#RRGGBB` |
 | `blurhash` | varchar | nullable |
@@ -31,7 +32,11 @@
 
 Одна картинка — одна запись обложки (`file_name` UNIQUE), поэтому
 `POST /covers` идемпотентен по `fileName`. Цвета/blurhash nullable: строка может
-существовать до вычисления, а `PATCH` умеет сбрасывать цвет в `null`.
+существовать до вычисления, а `PATCH` умеет сбрасывать цвет в `null`. `label` —
+необязательное название (до 100 символов, обрезается по краям): задаётся при
+создании, меняется и сбрасывается (`null`) через `PATCH`; оно используется
+только для поиска и никогда не заменяет `file_name`. Колонка добавляется
+миграцией `017_add_cover_label.sql` (см. ниже).
 
 `SermonEntity` и `PlaylistEntity` получили nullable `cover_id` (FK →
 `covers(id)`, `ON DELETE SET NULL`) и связь `@ManyToOne cover`.
@@ -75,12 +80,12 @@
 
 | Эндпоинт | Guard | Назначение |
 |----------|-------|------------|
-| `GET /covers` | публичный | список всех обложек (порядок сервером не гарантируется) |
-| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
+| `GET /covers` | публичный | страница списка: `query` — поиск по `label`/`fileName` (регистронезависимое частичное совпадение), `limit` (1..100, default 30), `offset` (≥ 0, default 0). Ответ — `{ items, total, limit, offset }`, `total` — число обложек с учётом `query` |
+| `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash; необязательный `label`. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
 | `GET /covers/by-file/{fileName}` | публичный | обложка по имени объекта в bucket `files`; `404`, если обложка для файла не создана |
 | `GET /covers/{id}` | публичный | обложка по id; `404`, если нет |
 | `POST /covers/{id}/recalculate` | `AuthGuard` + `RolesGuard` (admin, moderator) | пересчитать цвета + blurhash и вернуть результат **без сохранения**; тело может нести `blurhashComponents` (`x`, `y`, `linear`) |
-| `PATCH /covers/{id}` | `AuthGuard` + `RolesGuard` (admin, moderator) | сохранить цвета и BlurHash (`primaryColor`/`bottomColor`/`blurhash`) и/или заменить изображение (`fileName`); `null` сбрасывает цвет, отсутствующий ключ не меняет. `blurhash` принимается как base83-строка 6..90 символов |
+| `PATCH /covers/{id}` | `AuthGuard` + `RolesGuard` (admin, moderator) | сохранить цвета и BlurHash (`primaryColor`/`bottomColor`/`blurhash`), название (`label`, `null` сбрасывает) и/или заменить изображение (`fileName`); `null` сбрасывает цвет, отсутствующий ключ не меняет. `blurhash` принимается как base83-строка 6..90 символов |
 
 `POST /covers` идемпотентен: повторный вызов для того же `fileName` не создаёт
 дубликат и не пересчитывает значения — возвращает уже сохранённую запись
@@ -92,10 +97,19 @@
 Отсутствующий в PATCH `blurhash` оставляет сохранённое значение; `null` для
 цвета по-прежнему сбрасывает цвет.
 
-`GET /covers` возвращает все обложки без пагинации (порядок сервером не
-гарантируется); `GET /covers/by-file/{fileName}` — обложку конкретного файла.
-`cover.id` стабилен при замене изображения через `PATCH fileName`, поэтому
-админ-страница может держать список по uuid.
+`GET /covers` — страница списка для бесконечной прокрутки: `limit` (1..100,
+default 30), `offset` (≥ 0, default 0) и необязательный `query`. Поиск
+регистронезависимый и частичный (`ILIKE`) сразу по `label` **и** `fileName`;
+`%`/`_` из введённой строки экранируются и ищутся буквально, пустой `query`
+возвращает полный список. Фильтрация применяется **до** пагинации, поэтому
+`total` отражает число обложек с учётом `query`. Сервер отдаёт строки в
+детерминированном порядке `created_at DESC, id DESC` (новые сверху, `id` —
+тайбрейкер), поэтому offset-страницы бесконечной прокрутки не дублируют и не
+пропускают записи; контракт порядок при этом не фиксирует. `cover.id` стабилен
+при замене изображения через `PATCH fileName`, поэтому админ-страница может
+держать список по uuid.
+
+`GET /covers/by-file/{fileName}` — обложку конкретного файла.
 
 `PATCH` с `fileName` заменяет изображение обложки: сервер заново считает
 `primaryColor`, `bottomColor` и `blurhash` из нового файла (компоненты
@@ -106,6 +120,15 @@
 `fileUrl` в ответе собирается на лету из `MINIO_PUBLIC_URI`
 (`MinioService.buildFileUrl`), поэтому смена публичного домена MinIO не требует
 обновления данных.
+
+## Миграция `label`
+
+Колонка `label` добавляется миграцией `sql/migrations/017_add_cover_label.sql`
+(`ADD COLUMN IF NOT EXISTS`, идемпотентна; на fresh-bootstrap БД — no-op, так
+как `sql/bootstrap.sql` уже создаёт колонку). **Применяйте миграцию ДО деплоя
+тега**: код читает и возвращает `label` в каждом ответе обложки, поэтому без
+колонки запросы упадут. Существующие строки остаются с `label = NULL` до
+первого `POST`/`PATCH`.
 
 ## Вложенный `cover` в ответах каталога
 

@@ -9,6 +9,7 @@ const buildFileUrl = (fileName: string) =>
 const cover: CoverEntity = {
   id: 'cover-1',
   fileName: 'cover.jpg',
+  label: 'Пасха',
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
@@ -21,6 +22,7 @@ describe('cover mapper', () => {
       id: 'cover-1',
       fileName: 'cover.jpg',
       fileUrl: 'https://files.test/files/cover.jpg',
+      label: 'Пасха',
       primaryColor: '#111111',
       bottomColor: '#222222',
       blurhash: 'blurhash',

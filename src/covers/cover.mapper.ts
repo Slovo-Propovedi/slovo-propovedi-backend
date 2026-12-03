@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { CoversControllerCreateResponse } from 'src/generated';
+import {
+  CoversControllerCreateResponse,
+  CoversControllerFindAllResponse,
+} from 'src/generated';
 import { CoverEntity } from './entities/cover.entity';
 
 /**
@@ -8,6 +11,11 @@ import { CoverEntity } from './entities/cover.entity';
  * response time, so a `MINIO_PUBLIC_URI` change never requires a data update.
  */
 export type CoverResponse = z.infer<typeof CoversControllerCreateResponse>;
+
+/** The paginated envelope returned by `GET /covers` (contract-owned shape). */
+export type CoversListResponse = z.infer<
+  typeof CoversControllerFindAllResponse
+>;
 
 /** Builds the public URL of a stored object (`${MINIO_PUBLIC_URI}/files/<name>`). */
 export type CoverUrlBuilder = (fileName: string) => string;
@@ -19,6 +27,7 @@ export const toCoverResponse = (
   id: cover.id,
   fileName: cover.fileName,
   fileUrl: buildFileUrl(cover.fileName),
+  label: cover.label,
   primaryColor: cover.primaryColor,
   bottomColor: cover.bottomColor,
   blurhash: cover.blurhash,

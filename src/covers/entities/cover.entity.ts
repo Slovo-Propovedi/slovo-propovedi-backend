@@ -21,6 +21,9 @@ export class CoverEntity {
   @Column({ name: 'file_name', type: 'varchar', unique: true })
   fileName: string;
 
+  @Column({ name: 'label', type: 'varchar', nullable: true })
+  label: string | null;
+
   @Column({ name: 'primary_color', type: 'varchar', nullable: true })
   primaryColor: string | null;
 

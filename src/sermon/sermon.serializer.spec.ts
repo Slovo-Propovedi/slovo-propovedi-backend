@@ -28,6 +28,7 @@ const COVER_CREATED = new Date('2026-10-18T07:00:00.000Z');
 const cover = {
   id: '00000000-0000-4000-8000-000000000001',
   fileName: 'cover.jpg',
+  label: 'Пасха',
   primaryColor: '#111111',
   bottomColor: '#222222',
   blurhash: 'blurhash',
@@ -289,6 +290,8 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
       PLAYLIST_CREATED.toISOString(),
     );
     expect(parsed.sermons[0].cover?.bottomColor).toBe('#222222');
+    // The searchable label travels through nested cover responses too.
+    expect(parsed.sermons[0].cover?.label).toBe('Пасха');
     // Cover takes precedence over the stored artwork string.
     expect(parsed.sermons[0].artwork).toBe(
       'https://files.test/files/cover.jpg',
