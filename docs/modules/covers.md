@@ -122,6 +122,82 @@
 `coverId` в `POST/PATCH /sermons` и `POST/PATCH /playlists` назначает обложку
 (`<uuid>`) или снимает её (`null`); несуществующий id → `404`.
 
+## Бэкфилл существующих обложек
+
+Пока таблица `covers` пуста, а `cover_id` не назначен, клиенты рисуют карточки
+брендовым fallback-цветом. Скрипт `src/scripts/backfill-covers.ts` (сборка —
+`dist/scripts/backfill-covers.js`) проходит по уже существующим проповедям и
+плейлистам, создаёт для их artwork обложки тем же путём, что и `POST /covers`
+(цвет нижней полосы, основной цвет, BlurHash 3×2), и назначает `cover_id`.
+
+Что считается кандидатом: `artwork <> ''` **и** `cover_id IS NULL`. Кандидаты
+читаются keyset-пагинацией (`id > lastId`, батчи по 50) — память не зависит от
+размера таблицы.
+
+Имя файла извлекается строго, без догадок:
+
+| Artwork | Результат |
+|---------|-----------|
+| `${MINIO_PUBLIC_URI}/files/<uuid>.<ext>` | кандидат; `<ext>` из таксономии `shared/media` |
+| внешний URL, чужой путь, не-`<uuid>` имя | пропуск `внешний artwork` |
+| `<uuid>.mp3/.m4a/.pdf/.fb2` | пропуск `не-изображение` (обложки только из картинок) |
+| пустой `artwork` | не кандидат (в выборку не попадает) |
+
+Создание идёт через `CoversService.create` — тот же идемпотентный по `fileName`
+путь, что у `POST /covers`: повторный запуск не дублирует обложки, а
+существующая возвращается с `created: false` (в итоге — «переиспользовано»).
+Связывание — `UPDATE ... WHERE id = $1 AND cover_id IS NULL`: уже назначенная
+обложка **никогда** не перезаписывается, проигранная гонка считается пропуском
+`cover_id уже занят`. Ошибки по строке (файла нет в хранилище, изображение не
+декодируется) не прерывают прогон: строка пропускается, её идентификатор
+печатается, а в итоге считается по причинам.
+
+### Флаги
+
+| Флаг | Описание |
+|------|----------|
+| (без флага) | **dry-run по умолчанию**: читает БД/MinIO, печатает план по каждой строке, ничего не пишет |
+| `--apply` | создать обложки и записать `cover_id` |
+| `-h`, `--help` | справка |
+
+Итог печатает: обработано строк, обложек создано/переиспользовано, сущностей
+связано, пропуски по причинам, ошибки по причинам. Повторный запуск с
+`--apply` — no-op: связанные строки в выборку не попадают.
+
+### Запуск на сервере
+
+В образе уже есть production-сборка, а переменные окружения приходят из
+`/slovo/backend/env` (файл systemd-юнита `slovo-backend`), поэтому учётные
+данные передавать не нужно. Контейнер уже подключён к сетям `slovo-postgres`
+(PgBouncer) и `slovo-minio`; скрипт пишет только в БД (`covers`, `cover_id`) и
+читает объекты из MinIO — файловая система контейнера read-only и не трогается.
+
+```bash
+ssh root@slovo-propovedi.ru
+# dry-run (по умолчанию): план без записи
+docker exec slovo-backend node dist/scripts/backfill-covers.js
+# запись
+docker exec slovo-backend node dist/scripts/backfill-covers.js --apply
+```
+
+Если образ ещё не содержит `dist/scripts/backfill-covers.js` (релиз со скриптом
+не задеплоен), соберите скрипт локально и смонтируйте его в разовый контейнер
+из того же образа:
+
+```bash
+npm run build                                  # локально: dist/scripts/backfill-covers.js
+scp -r dist/scripts root@slovo-propovedi.ru:/tmp/backfill-scripts
+# на сервере:
+IMAGE=$(docker inspect slovo-backend --format '{{.Config.Image}}')
+docker create --rm --name=slovo-backfill \
+  --user=$(id -u slovo):$(id -g slovo) \
+  --env-file=/slovo/backend/env --network=slovo-postgres \
+  -v /tmp/backfill-scripts:/dist/scripts:ro "$IMAGE" \
+  node dist/scripts/backfill-covers.js          # добавьте --apply для записи
+docker network connect slovo-minio slovo-backfill
+docker start -a slovo-backfill                  # после выхода контейнер удалится
+```
+
 ## Файлы модуля
 
 ```

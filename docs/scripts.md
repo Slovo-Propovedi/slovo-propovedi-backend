@@ -141,3 +141,35 @@ node --env-file-if-exists=.env scripts/backfill-created-at.mjs --help
 **Точность до миллисекунд.** Кандидаты (`mtime` и `MIN(created_at)`) усекаются до целых миллисекунд: keyset-курсор проповедей несёт `Date` миллисекундной точности, а `ORDER BY` сравнивает `date_trunc('milliseconds', created_at)`. µs-точное значение сломало бы границу страницы (пропуск/дубликат строки). См. [`modules/sermon.md`](./modules/sermon.md) — «Keyset-пагинация».
 
 Скрипт идемпотентен (mtime объектов стабильны) и не меняет ничего, кроме `created_at`. Переменные окружения — те же, что у приложения: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MINIO_ENDPOINT`, `MINIO_MAIN_PORT_IN`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`; bucket — `files` (как `MinioService.BUCKET_NAME`). Запускать после применения миграции 013 (до деплоя тега или сразу после — на работу API это не влияет).
+
+## Скрипт бэкфилла обложек — `src/scripts/backfill-covers.ts`
+
+Создаёт обложки (цвет нижней полосы, основной цвет, BlurHash 3×2) для уже
+существующих проповедей и плейлистов, у которых задан `artwork`, но `cover_id`
+ещё NULL, и связывает их. Обложка создаётся через `CoversService.create` — тот
+же идемпотентный по `fileName` путь, что у `POST /covers`; `cover_id`
+обновляется только у NULL-строк, поэтому существующая связь не перезаписывается.
+
+**По умолчанию — dry-run**: печатает план по каждой строке и ничего не пишет;
+запись требует `--apply`. Повторный запуск — no-op.
+
+Запуск (нужна production-сборка, поэтому сначала `npm run build`):
+
+```bash
+npm run build
+npm run backfill-covers              # dry-run
+npm run backfill-covers -- --apply   # создать обложки и записать cover_id
+node dist/scripts/backfill-covers.js --help
+```
+
+На сервере — внутри контейнера `slovo-backend` (env из `/slovo/backend/env`,
+сети `slovo-postgres` и `slovo-minio` уже подключены):
+
+```bash
+docker exec slovo-backend node dist/scripts/backfill-covers.js
+docker exec slovo-backend node dist/scripts/backfill-covers.js --apply
+```
+
+Подробности (строгий разбор имени файла, пропуски, ошибки, запуск до деплоя
+релиза со скриптом) — в [`modules/covers.md`](./modules/covers.md) →
+«Бэкфилл существующих обложек».
