@@ -2,6 +2,11 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.20.0] - 2026-12-03
+
+### Features
+- save a recalculated blurhash via PATCH and support the linear flag
+
 ## [0.19.0] - 2026-12-03
 
 ### Features
