@@ -2,6 +2,14 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.19.0] - 2026-12-03
+
+### Features
+- add covers module (table, server-side colors, blurhash, endpoints)
+
+### Maintenance
+- bump forgejo runner to ubuntu-26.04
+
 ## [0.18.3] - 2026-12-02
 
 ### Features
