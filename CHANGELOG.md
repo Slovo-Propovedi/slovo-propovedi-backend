@@ -2,6 +2,14 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.22.0] - 2026-12-03
+
+### Features
+- add covers sorting by name, upload date and uuid
+
+### Bug Fixes
+- coerce numeric query params in the covers list endpoint
+
 ## [0.21.0] - 2026-12-03
 
 ### Features
