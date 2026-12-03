@@ -2,6 +2,11 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.22.1] - 2026-12-04
+
+### Bug Fixes
+- replace skip/take with offset/limit in the sermon page query
+
 ## [0.22.0] - 2026-12-03
 
 ### Features
