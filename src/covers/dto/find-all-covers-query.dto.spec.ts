@@ -28,4 +28,41 @@ describe('FindAllCoversQueryDto', () => {
     expect(parsed.success).toBe(true);
     expect(parsed.success && parsed.data.query).toBe('Пасха');
   });
+
+  it('coerces limit and offset from strings to numbers', () => {
+    const parsed = FindAllCoversQueryDto.schema.safeParse({
+      limit: '3',
+      offset: '6',
+    });
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.limit).toBe(3);
+    expect(parsed.success && parsed.data.offset).toBe(6);
+  });
+
+  it('keeps the documented defaults when params are absent', () => {
+    const parsed = FindAllCoversQueryDto.schema.safeParse({});
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.limit).toBe(30);
+    expect(parsed.success && parsed.data.offset).toBe(0);
+  });
+
+  it('rejects a non-numeric limit', () => {
+    expect(
+      FindAllCoversQueryDto.schema.safeParse({ limit: 'abc' }).success,
+    ).toBe(false);
+  });
+
+  it.each(['0', '101'])('rejects an out-of-range limit=%s', (limit) => {
+    expect(FindAllCoversQueryDto.schema.safeParse({ limit }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a negative offset', () => {
+    expect(
+      FindAllCoversQueryDto.schema.safeParse({ offset: '-5' }).success,
+    ).toBe(false);
+  });
 });
