@@ -2,6 +2,11 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.23.1] - 2026-12-04
+
+### Features
+- expose the original image dimensions on covers
+
 ## [0.23.0] - 2026-12-04
 
 ### Features
