@@ -43,34 +43,55 @@ const escapeLikePattern = (value: string): string =>
 /** Cover list sort keys; the default matches the contract default. */
 export type CoverSortBy = 'name' | 'uploadedAt' | 'id';
 
-type CoverSortOrder = [
+/** Sort direction; when omitted the per-key default below applies. */
+type CoverSortOrder = 'asc' | 'desc';
+
+type CoverOrderByClause = [
   order: string,
   direction: 'ASC' | 'DESC',
   nulls?: 'NULLS FIRST' | 'NULLS LAST',
 ];
 
+/** Contract defaults used when `order` is absent. */
+const DEFAULT_COVER_SORT_DIRECTION: Record<CoverSortBy, CoverSortOrder> = {
+  name: 'asc',
+  uploadedAt: 'desc',
+  id: 'desc',
+};
+
+const toSqlDirection = (order: CoverSortOrder): 'ASC' | 'DESC' =>
+  order === 'asc' ? 'ASC' : 'DESC';
+
 /**
  * ORDER BY expressions per contract:
- * - `name` — case-insensitive `COALESCE(label, file_name)` A→Z;
- * - `uploadedAt` — upload date newest first, unknown dates last;
- * - `id` — uuid descending (uuidv7 is time-ordered, so newest first).
- * Every option ends with the `id DESC` tiebreaker so offset pagination stays
- * deterministic and never duplicates or skips rows.
+ * - `name` — case-insensitive `COALESCE(label, file_name)`;
+ * - `uploadedAt` — upload date, unknown dates last in both directions;
+ * - `id` — uuid (uuidv7 is time-ordered).
+ * `order` overrides the per-key default direction. Every sortable key except
+ * `id` ends with an `id` tiebreaker in the SAME direction as the primary key,
+ * so offset pagination stays deterministic and never duplicates or skips rows.
  */
-const buildCoverSortOrders = (sortBy: CoverSortBy): CoverSortOrder[] => {
+const buildCoverSortOrders = (
+  sortBy: CoverSortBy,
+  order?: CoverSortOrder,
+): CoverOrderByClause[] => {
+  const direction = toSqlDirection(
+    order ?? DEFAULT_COVER_SORT_DIRECTION[sortBy],
+  );
+
   switch (sortBy) {
     case 'name':
       return [
-        ['LOWER(COALESCE(cover.label, cover.file_name))', 'ASC'],
-        ['cover.id', 'DESC'],
+        ['LOWER(COALESCE(cover.label, cover.file_name))', direction],
+        ['cover.id', direction],
       ];
     case 'id':
-      return [['cover.id', 'DESC']];
+      return [['cover.id', direction]];
     case 'uploadedAt':
     default:
       return [
-        ['cover.file_uploaded_at', 'DESC', 'NULLS LAST'],
-        ['cover.id', 'DESC'],
+        ['cover.file_uploaded_at', direction, 'NULLS LAST'],
+        ['cover.id', direction],
       ];
   }
 };
@@ -155,6 +176,7 @@ export class CoversService {
     limit?: number;
     offset?: number;
     sortBy?: CoverSortBy;
+    order?: CoverSortOrder;
   }): Promise<CoversListResponse> {
     try {
       const limit = Math.min(
@@ -181,6 +203,7 @@ export class CoversService {
       }
       const [primaryOrder, ...tiebreakers] = buildCoverSortOrders(
         params.sortBy ?? coversControllerFindAllQuerySortByDefault,
+        params.order,
       );
       queryBuilder.orderBy(...primaryOrder);
       for (const [order, direction, nulls] of tiebreakers) {

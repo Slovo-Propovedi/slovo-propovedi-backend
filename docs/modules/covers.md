@@ -85,7 +85,7 @@
 
 | Эндпоинт | Guard | Назначение |
 |----------|-------|------------|
-| `GET /covers` | публичный | страница списка: `query` — поиск по `label`/`fileName` (регистронезависимое частичное совпадение), `sortBy` — `name`/`uploadedAt`/`id` (по умолчанию `uploadedAt`), `limit` (1..100, default 30), `offset` (≥ 0, default 0). Ответ — `{ items, total, limit, offset }`, `total` — число обложек с учётом `query` |
+| `GET /covers` | публичный | страница списка: `query` — поиск по `label`/`fileName` (регистронезависимое частичное совпадение), `sortBy` — `name`/`uploadedAt`/`id` (по умолчанию `uploadedAt`), `order` — `asc`/`desc` (переопределяет направление по умолчанию), `limit` (1..100, default 30), `offset` (≥ 0, default 0). Ответ — `{ items, total, limit, offset }`, `total` — число обложек с учётом `query` |
 | `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | создать обложку: сразу считает и **сохраняет** цвета + blurhash; необязательный `label`. `201` — создана, `200` — запись с таким `fileName` уже есть (возвращается существующая) |
 | `GET /covers/by-file/{fileName}` | публичный | обложка по имени объекта в bucket `files`; `404`, если обложка для файла не создана |
 | `GET /covers/{id}` | публичный | обложка по id; `404`, если нет |
@@ -103,20 +103,26 @@
 цвета по-прежнему сбрасывает цвет.
 
 `GET /covers` — страница списка для бесконечной прокрутки: `limit` (1..100,
-default 30), `offset` (≥ 0, default 0), необязательный `query` и `sortBy`.
+default 30), `offset` (≥ 0, default 0), необязательные `query`, `sortBy` и
+`order`.
 Поиск регистронезависимый и частичный (`ILIKE`) сразу по `label` **и**
 `fileName`; `%`/`_` из введённой строки экранируются и ищутся буквально, пустой
 `query` возвращает полный список. Фильтрация применяется **до** пагинации,
 поэтому `total` отражает число обложек с учётом `query`.
 
-Сортировка (`sortBy`), каждая опция завершается тайбрейкером `id DESC`, чтобы
-offset-страницы не дублировали и не пропускали записи:
+Сортировка (`sortBy` + необязательный `order`): у каждой опции есть
+направление по умолчанию (`name` — asc, `uploadedAt` — desc, `id` — desc);
+`order` (`asc`/`desc`) переопределяет его. Тайбрейкер по `id` идёт в том же
+направлении, что и основное поле (asc → `id ASC`, desc → `id DESC`), чтобы
+offset-страницы не дублировали и не пропускали записи при любом направлении.
+Для `uploadedAt` строки с неизвестной датой остаются в конце (`NULLS LAST`)
+при обоих направлениях:
 
-| `sortBy` | ORDER BY | Смысл |
-|----------|----------|-------|
-| `uploadedAt` (по умолчанию) | `file_uploaded_at DESC NULLS LAST, id DESC` | новые загрузки сверху; строки с неизвестной датой — в конце |
-| `name` | `LOWER(COALESCE(label, file_name)) ASC, id DESC` | A→Z без учёта регистра; `label`, иначе `fileName` |
-| `id` | `id DESC` | uuidv7 упорядочен по времени — новые первыми |
+| `sortBy` | По умолчанию | `order=asc` | `order=desc` |
+|----------|--------------|-------------|--------------|
+| `uploadedAt` (по умолчанию) | desc | `file_uploaded_at ASC NULLS LAST, id ASC` | `file_uploaded_at DESC NULLS LAST, id DESC` |
+| `name` | asc | `LOWER(COALESCE(label, file_name)) ASC, id ASC` | `LOWER(COALESCE(label, file_name)) DESC, id DESC` |
+| `id` | desc | `id ASC` | `id DESC` |
 
 `CoverDto` отдаёт `fileUploadedAt` (`null`, пока дата неизвестна) рядом с
 `createdAt` (время создания записи; сортировка по нему больше не поддерживается).

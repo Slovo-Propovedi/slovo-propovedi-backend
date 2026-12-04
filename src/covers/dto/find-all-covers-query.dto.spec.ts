@@ -20,6 +20,35 @@ describe('FindAllCoversQueryDto', () => {
     ).toBe(false);
   });
 
+  it.each(['asc', 'desc'])('accepts order=%s', (order) => {
+    expect(FindAllCoversQueryDto.schema.safeParse({ order }).success).toBe(
+      true,
+    );
+  });
+
+  it('leaves order undefined when absent so sortBy defaults decide', () => {
+    const parsed = FindAllCoversQueryDto.schema.safeParse({});
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.order).toBeUndefined();
+  });
+
+  it.each(['name', 'uploadedAt', 'id'])(
+    'accepts order with sortBy=%s',
+    (sortBy) => {
+      expect(
+        FindAllCoversQueryDto.schema.safeParse({ order: 'asc', sortBy })
+          .success,
+      ).toBe(true);
+    },
+  );
+
+  it('rejects an order outside asc/desc', () => {
+    expect(
+      FindAllCoversQueryDto.schema.safeParse({ order: 'ascending' }).success,
+    ).toBe(false);
+  });
+
   it('trims the search term at the boundary', () => {
     const parsed = FindAllCoversQueryDto.schema.safeParse({
       query: '  Пасха  ',

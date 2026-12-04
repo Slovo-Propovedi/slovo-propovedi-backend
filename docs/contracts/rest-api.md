@@ -65,6 +65,7 @@
 | `label` (cover create/update) | `maxLength: 100` (trim) | Человекочитаемое название обложки для поиска; `fileName` не меняется, `null` в PATCH сбрасывает |
 | `query` (covers list) | `maxLength: 100` (trim) | Поиск по `label`/`fileName`; пустое значение — полный список |
 | `sortBy` (covers list) | enum `name`/`uploadedAt`/`id`, default `uploadedAt` | Порядок списка обложек: название A→Z, дата загрузки (новые сверху), uuid (новые uuidv7 первыми) |
+| `order` (covers list) | enum `asc`/`desc`, optional | Направление сортировки обложек; при отсутствии — направление по умолчанию для `sortBy` (`name` — asc, `uploadedAt` — desc, `id` — desc); тайбрейкер `id` следует основному направлению |
 | `textFileUrl`, `audioUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://[^/]+/files/.+$`, nullable | URL собственного хранилища: любой https?://host, но путь начинается с `/files/` (bucket). Host **не** закреплён — переживает смену `MINIO_PUBLIC_URI` |
 | `youtubeUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://.+$`, nullable | Внешняя ссылка, без требования `/files/`; только http(s) — `z.url()` сам по себе пропускает `javascript:`/`data:` |
 | `urls[]` (invidious replace) | `maxItems: 100`, элемент `maxLength: 2048` | Список инстансов; каждый адрес — строка |
@@ -150,7 +151,7 @@
 
 | Эндпоинт | Guard | Метод контроллера | Метод сервиса |
 |----------|-------|-------------------|----------------|
-| `GET /covers` | публичный | `CoversController.findAll` | `CoversService.findAll` — страница списка `{ items, total, limit, offset }`; `query` ищет по `label`/`fileName`, `sortBy` — `name`/`uploadedAt`/`id` (default `uploadedAt`), `limit` (1..100, default 30), `offset` (≥ 0, default 0) |
+| `GET /covers` | публичный | `CoversController.findAll` | `CoversService.findAll` — страница списка `{ items, total, limit, offset }`; `query` ищет по `label`/`fileName`, `sortBy` — `name`/`uploadedAt`/`id` (default `uploadedAt`), `order` — `asc`/`desc` (переопределяет направление по умолчанию), `limit` (1..100, default 30), `offset` (≥ 0, default 0) |
 | `GET /covers/by-file/:fileName` | публичный | `CoversController.findByFileName` (404, если нет) | `CoversService.findByFileName` |
 | `POST /covers` | `AuthGuard` + `RolesGuard` (admin, moderator) | `CoversController.create` (201 — создана, 200 — уже была) | `CoversService.create` — считает и сохраняет цвета + blurhash; необязательный `label`; `blurhashComponents` может нести `linear`; идемпотентен по `fileName` |
 | `GET /covers/:id` | публичный | `CoversController.findOne` (404, если нет) | `CoversService.findOne` |

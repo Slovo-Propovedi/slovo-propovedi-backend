@@ -497,7 +497,7 @@ describe('CoversService', () => {
         'LOWER(COALESCE(cover.label, cover.file_name))',
         'ASC',
       );
-      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('cover.id', 'DESC');
+      expect(queryBuilder.addOrderBy).toHaveBeenCalledWith('cover.id', 'ASC');
     });
 
     it('sorts by uuid descending (newest uuidv7 first)', async () => {
@@ -506,6 +506,113 @@ describe('CoversService', () => {
       await service.findAll({ sortBy: 'id' });
 
       expect(queryBuilder.orderBy).toHaveBeenCalledWith('cover.id', 'DESC');
+      expect(queryBuilder.addOrderBy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        expectedTiebreaker: ['cover.id', 'ASC'],
+        order: 'asc',
+        sortBy: 'name',
+        primary: ['LOWER(COALESCE(cover.label, cover.file_name))', 'ASC'],
+      },
+      {
+        expectedTiebreaker: ['cover.id', 'DESC'],
+        order: 'desc',
+        sortBy: 'name',
+        primary: ['LOWER(COALESCE(cover.label, cover.file_name))', 'DESC'],
+      },
+      {
+        expectedTiebreaker: ['cover.id', 'ASC'],
+        order: 'asc',
+        sortBy: 'uploadedAt',
+        primary: ['cover.file_uploaded_at', 'ASC', 'NULLS LAST'],
+      },
+      {
+        expectedTiebreaker: ['cover.id', 'DESC'],
+        order: 'desc',
+        sortBy: 'uploadedAt',
+        primary: ['cover.file_uploaded_at', 'DESC', 'NULLS LAST'],
+      },
+      {
+        expectedTiebreaker: undefined,
+        order: 'asc',
+        sortBy: 'id',
+        primary: ['cover.id', 'ASC'],
+      },
+      {
+        expectedTiebreaker: undefined,
+        order: 'desc',
+        sortBy: 'id',
+        primary: ['cover.id', 'DESC'],
+      },
+    ] as const)(
+      'applies order=$order to sortBy=$sortBy and mirrors it in the tiebreaker',
+      async ({ expectedTiebreaker, order, primary, sortBy }) => {
+        queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
+
+        await service.findAll({ order, sortBy });
+
+        expect(queryBuilder.orderBy).toHaveBeenCalledWith(...primary);
+        if (expectedTiebreaker) {
+          expect(queryBuilder.addOrderBy).toHaveBeenCalledWith(
+            ...expectedTiebreaker,
+          );
+        } else {
+          expect(queryBuilder.addOrderBy).not.toHaveBeenCalled();
+        }
+      },
+    );
+
+    it.each([
+      {
+        expectedTiebreaker: ['cover.id', 'DESC'],
+        sortBy: 'uploadedAt',
+        primary: ['cover.file_uploaded_at', 'DESC', 'NULLS LAST'],
+      },
+      {
+        expectedTiebreaker: ['cover.id', 'ASC'],
+        sortBy: 'name',
+        primary: ['LOWER(COALESCE(cover.label, cover.file_name))', 'ASC'],
+      },
+      {
+        expectedTiebreaker: undefined,
+        sortBy: 'id',
+        primary: ['cover.id', 'DESC'],
+      },
+    ] as const)(
+      'keeps the default $sortBy direction when order is absent',
+      async ({ expectedTiebreaker, primary, sortBy }) => {
+        queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
+
+        await service.findAll({ sortBy });
+
+        expect(queryBuilder.orderBy).toHaveBeenCalledWith(...primary);
+        if (expectedTiebreaker) {
+          expect(queryBuilder.addOrderBy).toHaveBeenCalledWith(
+            ...expectedTiebreaker,
+          );
+        } else {
+          expect(queryBuilder.addOrderBy).not.toHaveBeenCalled();
+        }
+      },
+    );
+
+    it('keeps the page envelope unchanged when order is set', async () => {
+      queryBuilder.getManyAndCount.mockResolvedValue([[makeEntity()], 1]);
+
+      const result = await service.findAll({
+        limit: 5,
+        offset: 10,
+        order: 'asc',
+      });
+
+      expect(result).toEqual({
+        items: [expect.objectContaining({ id: 'cover-1' })],
+        total: 1,
+        limit: 5,
+        offset: 10,
+      });
     });
 
     it('keeps upload-date paging deterministic without gaps or duplicates', async () => {
