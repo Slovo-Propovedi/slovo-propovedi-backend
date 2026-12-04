@@ -43,4 +43,15 @@ export class CoverEntity {
    */
   @Column({ name: 'file_uploaded_at', type: 'timestamptz', nullable: true })
   fileUploadedAt: Date | null;
+
+  /**
+   * Pixel dimensions of the ORIGINAL image. Required by the contract but
+   * nullable here: existing rows get the values from the dimensions backfill,
+   * and only a readable image header can provide them.
+   */
+  @Column({ name: 'image_width', type: 'integer', nullable: true })
+  imageWidth: number | null;
+
+  @Column({ name: 'image_height', type: 'integer', nullable: true })
+  imageHeight: number | null;
 }

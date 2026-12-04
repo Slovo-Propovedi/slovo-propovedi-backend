@@ -47,6 +47,7 @@
 | `getFileUrl(fileName): Promise<string>` | `\`${MINIO_PUBLIC_URI}/files/<name>\`` (статический URL) |
 | `buildFileUrl(fileName): string` | синхронная версия `getFileUrl` для сериализаторов (вложенный `cover.fileUrl`) |
 | `readThumbnailOrOriginal(fileName): Promise<Buffer>` | читает превью `thumbs/<uuid>.webp`, при отсутствии — оригинал; источник серверного расчёта цветов/BlurHash обложки |
+| `readOriginal(fileName): Promise<Buffer>` | читает сам объект без fallback на превью; нужен, когда важны пиксели/размеры оригинала (размеры обложки читаются отсюда, а не из превью) |
 | `listImages(): Promise<StoredImage[]>` | до 500 изображений (jpeg/jpg/png/webp) newest-first для обложек |
 | `listOrphans(referenced, limit): Promise<StoredFile[]>` | до `limit` осиротевших медиа-объектов newest-first; стрим останавливается при достижении капа |
 | `listAllFiles(): Promise<StoredFile[]>` | полный скан bucket (без капа, стриминг, newest-first) |

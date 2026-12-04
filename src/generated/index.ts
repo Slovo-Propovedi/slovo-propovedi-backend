@@ -5,7 +5,7 @@
  * REST API сервиса «Слово.Проповеди».
  * Позволяет управлять проповедями, плейлистами, разделами, загружать файлы и работать с пользователями.
  *
- * OpenAPI spec version: 0.24.5
+ * OpenAPI spec version: 0.24.6
  */
 import * as zod from 'zod';
 
@@ -261,6 +261,18 @@ export const SectionControllerCreateResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -340,6 +352,18 @@ export const SectionControllerCreateResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -522,6 +546,18 @@ export const SectionControllerFindAllResponse = zod.strictObject({
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                   ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
                   .describe('Дата создания записи обложки'),
@@ -601,6 +637,18 @@ export const SectionControllerFindAllResponse = zod.strictObject({
                       .nullable()
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                      ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                       ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
@@ -798,6 +846,18 @@ export const SectionControllerFindOneResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -877,6 +937,18 @@ export const SectionControllerFindOneResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -1091,6 +1163,18 @@ export const SectionControllerUpdateResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -1170,6 +1254,18 @@ export const SectionControllerUpdateResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -1411,6 +1507,18 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -1507,6 +1615,18 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                   ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
                   .describe('Дата создания записи обложки'),
@@ -1586,6 +1706,18 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
                       .nullable()
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                      ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                       ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
@@ -1718,6 +1850,18 @@ export const PlaylistControllerCreateResponse = zod.strictObject({
               .nullable()
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+              ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
               ),
             createdAt: zod.iso
               .datetime({ offset: true })
@@ -1930,6 +2074,18 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -2026,6 +2182,18 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                       ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
                       .describe('Дата создания записи обложки'),
@@ -2105,6 +2273,18 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                           .nullable()
                           .describe(
                             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                          ),
+                        imageWidth: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                          ),
+                        imageHeight: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                           ),
                         createdAt: zod.iso
                           .datetime({ offset: true })
@@ -2237,6 +2417,18 @@ export const PlaylistControllerFindAllResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -2413,6 +2605,18 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -2509,6 +2713,18 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                   ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
                   .describe('Дата создания записи обложки'),
@@ -2588,6 +2804,18 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
                       .nullable()
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                      ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                       ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
@@ -2720,6 +2948,18 @@ export const PlaylistControllerFindOneResponse = zod.strictObject({
               .nullable()
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+              ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
               ),
             createdAt: zod.iso
               .datetime({ offset: true })
@@ -2924,6 +3164,18 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -3020,6 +3272,18 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                   ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
                   .describe('Дата создания записи обложки'),
@@ -3099,6 +3363,18 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
                       .nullable()
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                      ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                       ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
@@ -3231,6 +3507,18 @@ export const PlaylistControllerUpdateResponse = zod.strictObject({
               .nullable()
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+              ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
               ),
             createdAt: zod.iso
               .datetime({ offset: true })
@@ -3560,6 +3848,18 @@ export const SermonControllerCreateResponse = zod.strictObject({
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -3661,6 +3961,18 @@ export const SermonControllerCreateResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -3757,6 +4069,18 @@ export const SermonControllerCreateResponse = zod.strictObject({
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                       ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
                       .describe('Дата создания записи обложки'),
@@ -3836,6 +4160,18 @@ export const SermonControllerCreateResponse = zod.strictObject({
                           .nullable()
                           .describe(
                             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                          ),
+                        imageWidth: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                          ),
+                        imageHeight: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                           ),
                         createdAt: zod.iso
                           .datetime({ offset: true })
@@ -3968,6 +4304,18 @@ export const SermonControllerCreateResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -4230,6 +4578,18 @@ export const SermonControllerFindAllResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -4335,6 +4695,18 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                   ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
                   .describe('Дата создания записи обложки'),
@@ -4431,6 +4803,18 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                           .describe(
                             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                           ),
+                        imageWidth: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                          ),
+                        imageHeight: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                          ),
                         createdAt: zod.iso
                           .datetime({ offset: true })
                           .describe('Дата создания записи обложки'),
@@ -4512,6 +4896,18 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                               .nullable()
                               .describe(
                                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                              ),
+                            imageWidth: zod
+                              .int()
+                              .nullable()
+                              .describe(
+                                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                              ),
+                            imageHeight: zod
+                              .int()
+                              .nullable()
+                              .describe(
+                                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                               ),
                             createdAt: zod.iso
                               .datetime({ offset: true })
@@ -4644,6 +5040,18 @@ export const SermonControllerFindAllResponse = zod.strictObject({
                       .nullable()
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                      ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                       ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
@@ -4855,6 +5263,18 @@ export const SermonControllerFindOneResponse = zod.strictObject({
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -4956,6 +5376,18 @@ export const SermonControllerFindOneResponse = zod.strictObject({
               .describe(
                 'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
               ),
+            imageWidth: zod
+              .int()
+              .nullable()
+              .describe(
+                'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
+            imageHeight: zod
+              .int()
+              .nullable()
+              .describe(
+                'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+              ),
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('Дата создания записи обложки'),
@@ -5052,6 +5484,18 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                       .describe(
                         'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
                       ),
+                    imageWidth: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
+                    imageHeight: zod
+                      .int()
+                      .nullable()
+                      .describe(
+                        'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                      ),
                     createdAt: zod.iso
                       .datetime({ offset: true })
                       .describe('Дата создания записи обложки'),
@@ -5131,6 +5575,18 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                           .nullable()
                           .describe(
                             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                          ),
+                        imageWidth: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                          ),
+                        imageHeight: zod
+                          .int()
+                          .nullable()
+                          .describe(
+                            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                           ),
                         createdAt: zod.iso
                           .datetime({ offset: true })
@@ -5263,6 +5719,18 @@ export const SermonControllerFindOneResponse = zod.strictObject({
                   .nullable()
                   .describe(
                     'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+                  ),
+                imageWidth: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+                  ),
+                imageHeight: zod
+                  .int()
+                  .nullable()
+                  .describe(
+                    'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
                   ),
                 createdAt: zod.iso
                   .datetime({ offset: true })
@@ -5996,6 +6464,18 @@ export const CoversControllerFindAllResponse = zod
           .describe(
             'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
           ),
+        imageWidth: zod
+          .int()
+          .nullable()
+          .describe(
+            'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
+        imageHeight: zod
+          .int()
+          .nullable()
+          .describe(
+            'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+          ),
         createdAt: zod.iso
           .datetime({ offset: true })
           .describe('Дата создания записи обложки'),
@@ -6112,6 +6592,18 @@ export const CoversControllerCreateResponse = zod.strictObject({
     .describe(
       'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
     ),
+  imageWidth: zod
+    .int()
+    .nullable()
+    .describe(
+      'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
+  imageHeight: zod
+    .int()
+    .nullable()
+    .describe(
+      'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
   createdAt: zod.iso
     .datetime({ offset: true })
     .describe('Дата создания записи обложки'),
@@ -6167,6 +6659,18 @@ export const CoversControllerFindByFileNameResponse = zod.strictObject({
     .nullable()
     .describe(
       'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+    ),
+  imageWidth: zod
+    .int()
+    .nullable()
+    .describe(
+      'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
+  imageHeight: zod
+    .int()
+    .nullable()
+    .describe(
+      'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
     ),
   createdAt: zod.iso
     .datetime({ offset: true })
@@ -6224,6 +6728,18 @@ export const CoversControllerFindOneResponse = zod.strictObject({
     .nullable()
     .describe(
       'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+    ),
+  imageWidth: zod
+    .int()
+    .nullable()
+    .describe(
+      'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
+  imageHeight: zod
+    .int()
+    .nullable()
+    .describe(
+      'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
     ),
   createdAt: zod.iso
     .datetime({ offset: true })
@@ -6330,6 +6846,18 @@ export const CoversControllerUpdateResponse = zod.strictObject({
     .describe(
       'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
     ),
+  imageWidth: zod
+    .int()
+    .nullable()
+    .describe(
+      'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
+  imageHeight: zod
+    .int()
+    .nullable()
+    .describe(
+      'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
   createdAt: zod.iso
     .datetime({ offset: true })
     .describe('Дата создания записи обложки'),
@@ -6425,6 +6953,18 @@ export const CoversControllerRecalculateResponse = zod.strictObject({
     .nullable()
     .describe(
       'Дата загрузки файла обложки в MinIO (lastModified объекта); null, пока не известна (старые записи до миграции).',
+    ),
+  imageWidth: zod
+    .int()
+    .nullable()
+    .describe(
+      'Ширина оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
+    ),
+  imageHeight: zod
+    .int()
+    .nullable()
+    .describe(
+      'Высота оригинального изображения в пикселях; null, если не определены (старые записи до миграции). Placeholder, декодированный из blurhash, выводится в этом соотношении сторон через contentFit cover с центрированием — пиксель-в-пиксель совпадает с реальной обложкой.',
     ),
   createdAt: zod.iso
     .datetime({ offset: true })

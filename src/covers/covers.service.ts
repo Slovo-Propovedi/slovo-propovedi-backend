@@ -24,6 +24,7 @@ import {
   CoverImageAnalysis,
   DEFAULT_BLURHASH_COMPONENTS,
 } from './cover-analysis';
+import { readCoverImageDimensions } from './cover-image-dimensions';
 import {
   CoverResponse,
   CoversListResponse,
@@ -61,6 +62,20 @@ const DEFAULT_COVER_SORT_DIRECTION: Record<CoverSortBy, CoverSortOrder> = {
 
 const toSqlDirection = (order: CoverSortOrder): 'ASC' | 'DESC' =>
   order === 'asc' ? 'ASC' : 'DESC';
+
+/** Original image dimensions as stored; NULL is retried by the backfill. */
+interface StoredImageDimensions {
+  imageHeight: number | null;
+  imageWidth: number | null;
+}
+
+const UNKNOWN_IMAGE_DIMENSIONS: StoredImageDimensions = {
+  imageHeight: null,
+  imageWidth: null,
+};
+
+const describeError = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 /**
  * ORDER BY expressions per contract:
@@ -125,6 +140,7 @@ export class CoversService {
       }
 
       const analysis = await this.analyze(dto.fileName, dto.blurhashComponents);
+      const imageDimensions = await this.readOriginalDimensions(dto.fileName);
       const fileUploadedAt = await this.minioService.getObjectLastModified(
         dto.fileName,
       );
@@ -133,6 +149,7 @@ export class CoversService {
         label: dto.label ?? null,
         fileUploadedAt,
         ...analysis,
+        ...imageDimensions,
       });
 
       try {
@@ -289,10 +306,13 @@ export class CoversService {
       if (dto.fileName !== undefined) {
         await this.assertFileIsFree(id, dto.fileName);
         const analysis = await this.analyze(dto.fileName);
+        const imageDimensions = await this.readOriginalDimensions(dto.fileName);
         cover.fileName = dto.fileName;
         cover.primaryColor = analysis.primaryColor;
         cover.bottomColor = analysis.bottomColor;
         cover.blurhash = analysis.blurhash;
+        cover.imageWidth = imageDimensions.imageWidth;
+        cover.imageHeight = imageDimensions.imageHeight;
         // The upload date belongs to the image, so swapping the image must
         // refresh it; otherwise sorting by upload date would keep the old file's
         // date.
@@ -392,5 +412,27 @@ export class CoversService {
     return toCoverResponse(cover, (fileName) =>
       this.minioService.buildFileUrl(fileName),
     );
+  }
+
+  /**
+   * Original image dimensions drive the client placeholder aspect. The header
+   * read is separate from the colour analysis (which may use the preview); an
+   * unreadable original leaves the columns NULL for the backfill instead of
+   * failing an otherwise valid cover.
+   */
+  private async readOriginalDimensions(
+    fileName: string,
+  ): Promise<StoredImageDimensions> {
+    try {
+      const original = await this.minioService.readOriginal(fileName);
+      return (
+        (await readCoverImageDimensions(original)) ?? UNKNOWN_IMAGE_DIMENSIONS
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Original dimensions of "${fileName}" are unknown: ${describeError(error)}`,
+      );
+      return UNKNOWN_IMAGE_DIMENSIONS;
+    }
   }
 }

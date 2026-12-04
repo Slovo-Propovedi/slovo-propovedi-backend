@@ -32,6 +32,8 @@ export const toCoverResponse = (
   bottomColor: cover.bottomColor,
   blurhash: cover.blurhash,
   fileUploadedAt: cover.fileUploadedAt?.toISOString() ?? null,
+  imageWidth: cover.imageWidth ?? null,
+  imageHeight: cover.imageHeight ?? null,
   createdAt: cover.createdAt.toISOString(),
 });
 

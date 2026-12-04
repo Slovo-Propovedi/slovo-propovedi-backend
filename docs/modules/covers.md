@@ -29,6 +29,8 @@
 | `bottom_color` | varchar | nullable, `#RRGGBB` |
 | `blurhash` | varchar | nullable |
 | `file_uploaded_at` | timestamptz | nullable — дата загрузки файла в MinIO (`lastModified`); известна после create/PATCH и бэкфилла, иначе `NULL` |
+| `image_width` | integer | nullable — ширина **оригинального** изображения в пикселях; известна после create/PATCH и бэкфилла размеров, иначе `NULL` |
+| `image_height` | integer | nullable — высота **оригинального** изображения в пикселях; та же семантика, что у `image_width` |
 | `created_at` | timestamptz | NOT NULL, default `now()` |
 
 Одна картинка — одна запись обложки (`file_name` UNIQUE), поэтому
@@ -43,6 +45,16 @@
 и бэкфиллом, колонка добавляется миграцией
 `018_add_cover_file_uploaded_at.sql` (см. ниже).
 
+`image_width` / `image_height` — размеры **оригинального** изображения (не
+превью `thumbs/<uuid>.webp`, которое ужимается до 640 px). Клиент декодирует
+placeholder из `blurhash` ровно в этом соотношении сторон и выводит его через
+`contentFit: cover` с центрированием, поэтому заглушка пиксель-в-пиксель совпадает
+с реальной обложкой и карточка не «прыгает» после загрузки картинки. Колонки
+nullable: существующие строки заполняет бэкфилл размеров, а прочитать заголовок
+может только оригинал. Заполняются при `POST /covers`, при `PATCH` со сменой
+`fileName` и бэкфиллом; колонки добавляются миграцией
+`019_add_cover_image_dimensions.sql` (см. ниже).
+
 `SermonEntity` и `PlaylistEntity` получили nullable `cover_id` (FK →
 `covers(id)`, `ON DELETE SET NULL`) и связь `@ManyToOne cover`.
 
@@ -52,7 +64,10 @@
 
 1. **Источник картинки.** `MinioService.readThumbnailOrOriginal(fileName)` читает
    превью `thumbs/<uuid>.webp`; если превью нет — оригинал. `file_name` обязан
-   быть изображением (`.jpeg/.jpg/.png/.webp`), иначе `400`.
+   быть изображением (`.jpeg/.jpg/.png/.webp`), иначе `400`. Размеры при этом
+   читаются **отдельно из оригинала** (`readOriginal` + `sharp().metadata()`), иначе
+   они были бы размерами превью; EXIF-ориентации 5–8 меняют стороны местами, чтобы
+   отдавать размеры отображаемой картинки.
 2. **Декодирование.** `sharp().rotate().ensureAlpha().raw()` → RGBA-пиксели.
 3. **`bottomColor` — доминанта нижней полосы.** Берутся последние
    `BOTTOM_STRIP_HEIGHT = 10` **исходных** строк изображения (не уменьшенной
@@ -124,8 +139,9 @@ offset-страницы не дублировали и не пропускали
 | `name` | asc | `LOWER(COALESCE(label, file_name)) ASC, id ASC` | `LOWER(COALESCE(label, file_name)) DESC, id DESC` |
 | `id` | desc | `id ASC` | `id DESC` |
 
-`CoverDto` отдаёт `fileUploadedAt` (`null`, пока дата неизвестна) рядом с
-`createdAt` (время создания записи; сортировка по нему больше не поддерживается).
+`CoverDto` отдаёт `fileUploadedAt` (`null`, пока дата неизвестна) и
+`imageWidth`/`imageHeight` (`null` до бэкфилла размеров) рядом с `createdAt`
+(время создания записи; сортировка по нему больше не поддерживается).
 `cover.id` стабилен при замене изображения через `PATCH fileName`, поэтому
 админ-страница может держать список по uuid.
 
@@ -133,8 +149,9 @@ offset-страницы не дублировали и не пропускали
 
 `PATCH` с `fileName` заменяет изображение обложки: сервер заново считает
 `primaryColor`, `bottomColor` и `blurhash` из нового файла (компоненты
-по умолчанию 3×2), обновляет `fileUploadedAt` по `lastModified` нового объекта
-и сохраняет их, после чего применяет явно переданные в том же запросе поля.
+по умолчанию 3×2), обновляет `fileUploadedAt` по `lastModified` нового объекта,
+перечитывает `imageWidth`/`imageHeight` из оригинала и сохраняет их, после чего
+применяет явно переданные в том же запросе поля.
 Неизвестный файл → `404`, не-изображение → `400`, файл, у которого
 уже есть другая обложка (UNIQUE `file_name`) → `409`.
 
@@ -142,7 +159,7 @@ offset-страницы не дублировали и не пропускали
 (`MinioService.buildFileUrl`), поэтому смена публичного домена MinIO не требует
 обновления данных.
 
-## Миграции `label` и `file_uploaded_at`
+## Миграции `label`, `file_uploaded_at` и размеров изображения
 
 Колонка `label` добавляется миграцией `sql/migrations/017_add_cover_label.sql`
 (`ADD COLUMN IF NOT EXISTS`, идемпотентна; на fresh-bootstrap БД — no-op, так
@@ -157,6 +174,13 @@ offset-страницы не дублировали и не пропускали
 деплоя тега**: модуль читает `file_uploaded_at` в каждом ответе и в `ORDER BY`
 сортировки по умолчанию. Существующие строки получают `NULL` до бэкфилла
 (см. ниже); сортировка `uploadedAt` ставит их в конец (`NULLS LAST`).
+
+Колонки `image_width` / `image_height` добавляются миграцией
+`sql/migrations/019_add_cover_image_dimensions.sql` (тоже
+`ADD COLUMN IF NOT EXISTS` и mirror в `sql/bootstrap.sql`). **Применяйте её ДО
+деплоя тега**: модуль селектит обе колонки в каждом ответе обложки. Существующие
+строки получают `NULL` до бэкфилла размеров (см. ниже) — клиент в этом случае
+использует собственный layout по умолчанию.
 
 ## Вложенный `cover` в ответах каталога
 
@@ -210,6 +234,7 @@ offset-страницы не дублировали и не пропускали
 | (без флага) | **dry-run по умолчанию**: читает БД/MinIO, печатает план по каждой строке, ничего не пишет |
 | `--apply` | создать обложки и записать `cover_id` |
 | `--fill-upload-dates` | вместо бэкфилла обложек заполнить `covers.file_uploaded_at` (дата загрузки файла в MinIO) у строк, где она `NULL` |
+| `--fill-image-dimensions` | вместо бэкфилла обложек заполнить `covers.image_width`/`image_height` (размеры оригинала из заголовка изображения) у строк, где ширина `NULL` |
 | `-h`, `--help` | справка |
 
 Итог печатает: обработано строк, обложек создано/переиспользовано, сущностей
@@ -228,6 +253,18 @@ keyset-пагинацией (`id > lastId`, батчи по 50). По умолч
 нет в хранилище, строка пропускается (остаётся `NULL`) и может быть заполнена
 следующим запуском после восстановления файла.
 
+### Заполнение размеров изображения (`--fill-image-dimensions`)
+
+Для строк `covers`, где `image_width IS NULL`, скрипт читает **оригинальный**
+объект (`readOriginal`, не превью) и берёт `sharp().metadata()`; EXIF-ориентации
+5–8 меняют стороны местами, чтобы размеры совпадали с отображаемой картинкой.
+Это бэкфилл после миграции 019: старые обложки без размеров заставляют клиент
+использовать layout по умолчанию. Кандидаты читаются keyset-пагинацией
+(`id > lastId`, батчи по 50). По умолчанию — **dry-run**: печатает, какие размеры
+будут записаны, и ничего не пишет; `--apply` сохраняет. Идемпотентно:
+заполненные строки в выборку больше не попадают. Если объекта нет или заголовок
+не читается, строка остаётся `NULL` и может быть заполнена следующим запуском.
+
 ### Запуск на сервере
 
 В образе уже есть production-сборка, а переменные окружения приходят из
@@ -245,6 +282,9 @@ docker exec slovo-backend node dist/scripts/backfill-covers.js --apply
 # заполнить даты загрузки файлов (после миграции 018)
 docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-upload-dates
 docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-upload-dates --apply
+# заполнить размеры оригинальных изображений (после миграции 019)
+docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-image-dimensions
+docker exec slovo-backend node dist/scripts/backfill-covers.js --fill-image-dimensions --apply
 ```
 
 Если образ ещё не содержит `dist/scripts/backfill-covers.js` (релиз со скриптом
@@ -273,6 +313,7 @@ src/covers/
 ├── covers.controller.ts      # 6 роутов, auth как у files-записей
 ├── covers.service.ts         # create/findOne/recalculate/update + assertExists
 ├── cover-analysis.ts         # sharp-декодирование, доминанта, blurhash
+├── cover-image-dimensions.ts # размеры оригинала (sharp metadata, EXIF-поворот)
 ├── cover.mapper.ts           # CoverEntity → CoverDto, приоритет artwork
 ├── entities/cover.entity.ts
 └── dto/                      # createZodDto из generated (create/recalculate/update/response)

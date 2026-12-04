@@ -15,6 +15,8 @@ const cover: CoverEntity = {
   bottomColor: '#222222',
   blurhash: 'blurhash',
   fileUploadedAt: FILE_UPLOADED_AT,
+  imageWidth: 1200,
+  imageHeight: 800,
   createdAt: CREATED_AT,
 };
 
@@ -29,7 +31,18 @@ describe('cover mapper', () => {
       bottomColor: '#222222',
       blurhash: 'blurhash',
       fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
+      imageWidth: 1200,
+      imageHeight: 800,
       createdAt: CREATED_AT.toISOString(),
+    });
+  });
+
+  it('maps unknown image dimensions to null', () => {
+    const noDimensions = { ...cover, imageHeight: null, imageWidth: null };
+
+    expect(toNullableCoverResponse(noDimensions, buildFileUrl)).toMatchObject({
+      imageHeight: null,
+      imageWidth: null,
     });
   });
 

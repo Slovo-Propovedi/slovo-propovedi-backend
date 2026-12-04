@@ -16,6 +16,10 @@ import { SermonEntity } from '../sermon/entities/sermon.entity';
 import { runBackfillCovers, BackfillSummary } from './backfill-covers.runner';
 import { createBackfillSource } from './backfill-covers.source';
 import {
+  FillImageDimensionsSummary,
+  runFillImageDimensions,
+} from './fill-cover-image-dimensions.runner';
+import {
   FillUploadDatesSummary,
   runFillUploadDates,
 } from './fill-cover-upload-dates.runner';
@@ -42,22 +46,34 @@ const USAGE = `
   --fill-upload-dates  вместо бэкфилла обложек заполнить file_uploaded_at
                        (дата загрузки файла в MinIO) у строк, где она NULL;
                        statObject каждого файла, идемпотентно, dry-run по умолчанию
+  --fill-image-dimensions
+                       вместо бэкфилла обложек заполнить image_width/image_height
+                       (размеры ОРИГИНАЛЬНОГО изображения из его заголовка) у
+                       строк, где ширина NULL; идемпотентно, dry-run по умолчанию
   -h, --help           показать эту справку
 `;
 
 interface CliArgs {
   apply: boolean;
+  fillImageDimensions: boolean;
   fillUploadDates: boolean;
   help: boolean;
 }
 
 const parseArgs = (argv: string[]): CliArgs => {
-  const args: CliArgs = { apply: false, fillUploadDates: false, help: false };
+  const args: CliArgs = {
+    apply: false,
+    fillImageDimensions: false,
+    fillUploadDates: false,
+    help: false,
+  };
   for (const arg of argv) {
     if (arg === '--apply') {
       args.apply = true;
     } else if (arg === '--fill-upload-dates') {
       args.fillUploadDates = true;
+    } else if (arg === '--fill-image-dimensions') {
+      args.fillImageDimensions = true;
     } else if (arg === '--help' || arg === '-h') {
       args.help = true;
     } else if (arg.startsWith('-')) {
@@ -112,6 +128,25 @@ const printFillSummary = (
   }
 };
 
+const printDimensionsSummary = (
+  summary: FillImageDimensionsSummary,
+  apply: boolean,
+): void => {
+  console.log('');
+  console.log(
+    apply ? '📊 Итог (записано):' : '📊 Итог (dry-run, ничего не записано):',
+  );
+  console.log(`   обработано обложек: ${summary.processed}`);
+  console.log(
+    `   размеров: ${apply ? 'записано' : 'будет записано'} ${summary.updated}`,
+  );
+  console.log(`   ошибок: ${summary.failed}`);
+  if (!apply) {
+    console.log('');
+    console.log('   Для записи повторите с --apply.');
+  }
+};
+
 /**
  * Standalone Nest context: config + the same TypeORM connection and covers
  * module the API boots with. No HTTP server, no controllers' routes — the
@@ -156,6 +191,21 @@ const bootstrap = async (): Promise<void> => {
         report: (line) => console.log(`   ${line}`),
       });
       printFillSummary(summary, args.apply);
+      return;
+    }
+
+    if (args.fillImageDimensions) {
+      const coverRepository = app.get<Repository<CoverEntity>>(
+        getRepositoryToken(CoverEntity),
+      );
+      const minioService = app.get(MinioService);
+      const summary = await runFillImageDimensions({
+        apply: args.apply,
+        covers: coverRepository,
+        minio: minioService,
+        report: (line) => console.log(`   ${line}`),
+      });
+      printDimensionsSummary(summary, args.apply);
       return;
     }
 

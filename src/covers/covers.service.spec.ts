@@ -6,6 +6,7 @@ import {
 import { Repository } from 'typeorm';
 import { MinioService } from 'src/minio/minio.service';
 import { analyzeCoverImage, CoverImageAnalysis } from './cover-analysis';
+import { readCoverImageDimensions } from './cover-image-dimensions';
 import { CoversService } from './covers.service';
 import { CoverEntity } from './entities/cover.entity';
 
@@ -14,12 +15,22 @@ jest.mock('./cover-analysis', () => {
   return { ...actual, analyzeCoverImage: jest.fn() };
 });
 
+jest.mock('./cover-image-dimensions', () => ({
+  readCoverImageDimensions: jest.fn(),
+}));
+
 const mockedAnalyzeCoverImage = analyzeCoverImage as jest.MockedFunction<
   typeof analyzeCoverImage
 >;
 
+const mockedReadCoverImageDimensions =
+  readCoverImageDimensions as jest.MockedFunction<
+    typeof readCoverImageDimensions
+  >;
+
 const CREATED_AT = new Date('2026-12-03T10:00:00.000Z');
 const FILE_UPLOADED_AT = new Date('2026-12-01T08:30:00.000Z');
+const DIMENSIONS = { imageHeight: 800, imageWidth: 1200 };
 
 const makeEntity = (overrides: Partial<CoverEntity> = {}): CoverEntity => ({
   id: 'cover-1',
@@ -29,6 +40,8 @@ const makeEntity = (overrides: Partial<CoverEntity> = {}): CoverEntity => ({
   bottomColor: '#222222',
   blurhash: 'blurhash',
   fileUploadedAt: FILE_UPLOADED_AT,
+  imageWidth: 100,
+  imageHeight: 50,
   createdAt: CREATED_AT,
   ...overrides,
 });
@@ -49,6 +62,7 @@ describe('CoversService', () => {
   let minioService: {
     buildFileUrl: jest.Mock;
     getObjectLastModified: jest.Mock;
+    readOriginal: jest.Mock;
     readThumbnailOrOriginal: jest.Mock;
   };
   let service: CoversService;
@@ -65,6 +79,7 @@ describe('CoversService', () => {
         (fileName: string) => `https://files.test/files/${fileName}`,
       ),
       getObjectLastModified: jest.fn().mockResolvedValue(FILE_UPLOADED_AT),
+      readOriginal: jest.fn().mockResolvedValue(Buffer.from('original')),
       readThumbnailOrOriginal: jest.fn().mockResolvedValue(Buffer.from('img')),
     };
     service = new CoversService(
@@ -73,6 +88,8 @@ describe('CoversService', () => {
     );
     mockedAnalyzeCoverImage.mockReset();
     mockedAnalyzeCoverImage.mockResolvedValue(ANALYSIS);
+    mockedReadCoverImageDimensions.mockReset();
+    mockedReadCoverImageDimensions.mockResolvedValue(DIMENSIONS);
   });
 
   describe('create', () => {
@@ -80,6 +97,8 @@ describe('CoversService', () => {
       const saved = makeEntity({
         bottomColor: ANALYSIS.bottomColor,
         blurhash: ANALYSIS.blurhash,
+        imageHeight: DIMENSIONS.imageHeight,
+        imageWidth: DIMENSIONS.imageWidth,
         primaryColor: ANALYSIS.primaryColor,
       });
       repository.findOne.mockResolvedValue(null);
@@ -96,6 +115,7 @@ describe('CoversService', () => {
         label: null,
         fileUploadedAt: FILE_UPLOADED_AT,
         ...ANALYSIS,
+        ...DIMENSIONS,
       });
       expect(result.cover).toMatchObject({
         id: saved.id,
@@ -106,8 +126,39 @@ describe('CoversService', () => {
         bottomColor: '#444444',
         blurhash: 'computed-hash',
         fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
+        imageWidth: 1200,
+        imageHeight: 800,
         createdAt: CREATED_AT.toISOString(),
       });
+    });
+
+    it('reads and persists the original image dimensions', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.save.mockResolvedValue(makeEntity(DIMENSIONS));
+
+      await service.create({ fileName: 'cover.jpg' });
+
+      expect(minioService.readOriginal).toHaveBeenCalledWith('cover.jpg');
+      expect(mockedReadCoverImageDimensions).toHaveBeenCalledWith(
+        Buffer.from('original'),
+      );
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ imageHeight: 800, imageWidth: 1200 }),
+      );
+    });
+
+    it('keeps the dimensions NULL when the original header is unreadable', async () => {
+      repository.findOne.mockResolvedValue(null);
+      repository.save.mockResolvedValue(
+        makeEntity({ imageHeight: null, imageWidth: null }),
+      );
+      minioService.readOriginal.mockRejectedValue(new Error('NoSuchKey'));
+
+      await service.create({ fileName: 'cover.jpg' });
+
+      expect(repository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ imageHeight: null, imageWidth: null }),
+      );
     });
 
     it('persists an optional label on create', async () => {
@@ -124,6 +175,7 @@ describe('CoversService', () => {
         label: 'Пасха',
         fileUploadedAt: FILE_UPLOADED_AT,
         ...ANALYSIS,
+        ...DIMENSIONS,
       });
       expect(result.cover.label).toBe('Пасха');
     });
@@ -329,10 +381,13 @@ describe('CoversService', () => {
       expect(minioService.getObjectLastModified).toHaveBeenCalledWith(
         'new-cover.jpg',
       );
+      expect(minioService.readOriginal).toHaveBeenCalledWith('new-cover.jpg');
       expect(repository.save).toHaveBeenCalledWith(
         expect.objectContaining({
           fileName: 'new-cover.jpg',
           fileUploadedAt: FILE_UPLOADED_AT,
+          imageHeight: 800,
+          imageWidth: 1200,
         }),
       );
       expect(result).toMatchObject({
@@ -341,11 +396,28 @@ describe('CoversService', () => {
         bottomColor: ANALYSIS.bottomColor,
         blurhash: ANALYSIS.blurhash,
         fileUploadedAt: FILE_UPLOADED_AT.toISOString(),
+        imageWidth: 1200,
+        imageHeight: 800,
       });
       expect(mockedAnalyzeCoverImage).toHaveBeenCalledWith(expect.any(Buffer), {
         x: 3,
         y: 2,
       });
+    });
+
+    it('keeps the stored dimensions when no image is swapped', async () => {
+      const existing = makeEntity({ imageHeight: 50, imageWidth: 100 });
+      repository.findOne.mockResolvedValue(existing);
+      repository.save.mockImplementation((value: CoverEntity) =>
+        Promise.resolve(value),
+      );
+
+      const result = await service.update('cover-1', {
+        primaryColor: '#abcdef',
+      });
+
+      expect(minioService.readOriginal).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ imageHeight: 50, imageWidth: 100 });
     });
 
     it('applies explicit colours after the image recompute', async () => {

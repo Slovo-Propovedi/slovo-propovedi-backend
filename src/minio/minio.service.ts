@@ -368,6 +368,14 @@ export class MinioService {
   }
 
   /**
+   * Reads the stored object itself, never the preview. Used when the ORIGINAL
+   * pixels matter (its dimensions are the placeholder aspect clients render).
+   */
+  async readOriginal(fileName: string): Promise<Buffer> {
+    return await this.readObject(fileName);
+  }
+
+  /**
    * Lists up to 500 image objects in the default bucket, newest first. Used by
    * the cover-reuse feature so the admin UI can offer already-uploaded images.
    * Filters by file extension (not content type) because getContentType has no

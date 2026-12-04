@@ -1,0 +1,35 @@
+-- =============================================================================
+-- Migration 019: original cover image dimensions (2026-12-04)
+-- =============================================================================
+--
+-- Stores the pixel dimensions of the ORIGINAL cover image (not of the 640px
+-- preview). Clients decode the blurhash placeholder at exactly this aspect and
+-- lay it out with contentFit=cover, centred, so the placeholder is
+-- pixel-stable against the real image and the card never jumps when the image
+-- loads.
+--
+-- The columns are nullable on purpose: existing rows get their values from the
+-- backfill (`backfill-covers --fill-image-dimensions`), and only a readable
+-- image header can provide them. Until then clients fall back to their own
+-- layout default.
+--
+-- APPLY BEFORE deploying the tag that serves the dimensions contract
+-- (OpenAPI 0.24.6): the covers module selects `image_width`/`image_height` on
+-- every read, so the columns must exist before the new code runs.
+--
+-- This migration is IDEMPOTENT — safe to run more than once:
+--   * ADD COLUMN IF NOT EXISTS
+--
+-- Fresh databases get the same columns directly from sql/bootstrap.sql, so
+-- running this migration there is a no-op.
+--
+-- Run as the DB owner, e.g.:
+--   psql -h <host> -U <user> -d <db> -f sql/migrations/019_add_cover_image_dimensions.sql
+--
+-- REVERT (rollback on a broken deploy):
+--   ALTER TABLE covers DROP COLUMN IF EXISTS image_width;
+--   ALTER TABLE covers DROP COLUMN IF EXISTS image_height;
+-- =============================================================================
+
+ALTER TABLE covers ADD COLUMN IF NOT EXISTS image_width integer;
+ALTER TABLE covers ADD COLUMN IF NOT EXISTS image_height integer;
