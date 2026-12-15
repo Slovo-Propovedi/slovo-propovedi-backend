@@ -2,7 +2,7 @@
 # BUILD FOR LOCAL DEVELOPMENT
 ###################
 
-FROM node:24-alpine AS development
+FROM node:26-alpine AS development
 
 # Create app directory
 WORKDIR /usr/src/app
@@ -25,7 +25,7 @@ USER node
 # BUILD FOR PRODUCTION
 ###################
 
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /usr/src/app
 
@@ -59,7 +59,7 @@ USER node
 # PRODUCTION
 ###################
 
-FROM node:24-alpine AS production
+FROM node:26-alpine AS production
 
 # OCI source label: links the image in the Forgejo container registry back to
 # this repository's Packages tab (belt-and-suspenders alongside the
