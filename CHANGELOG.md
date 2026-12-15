@@ -2,6 +2,24 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.23.2] - 2026-12-15
+
+### Bug Fixes
+- revert typescript to v6 and block its majors in renovate
+- update dependency helmet to v9
+
+### Maintenance
+- update dependency typescript to v7
+- update dependency node-notifier to v12
+- update dependency node to v26
+- update dependency detect-terminal to v3
+- update actions/setup-node action to v7
+- update actions/checkout action to v7
+- update dependency js-yaml to v5.6.0
+- update devdependencies (non-major)
+- update dependency typeorm to v1.1.4
+- update dependency helmet to v8.3.1
+
 ## [0.23.1] - 2026-12-04
 
 ### Features
