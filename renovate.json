@@ -34,6 +34,12 @@
       "description": "TypeORM and its Postgres drivers / Nest integration move together.",
       "matchPackageNames": ["typeorm", "@nestjs/typeorm", "pg", "postgres", "@types/pg"],
       "groupName": "typeorm stack"
+    },
+    {
+      "description": "TypeScript majors are toolchain-capped: @nestjs/schematics, typescript-eslint and @nestjs/swagger declare TS 6 peer ranges, and AGENTS.md keeps typescript@6 for ESLint and nest start. Re-enable when the NestJS toolchain declares TS 7 compatibility.",
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }
