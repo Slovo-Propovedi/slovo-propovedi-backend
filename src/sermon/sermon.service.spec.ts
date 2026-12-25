@@ -62,6 +62,7 @@ const SEED_SERMONS: Array<{
   book: string | null;
   chapter: number | null;
   verse: number | number[] | null;
+  duration: number | null;
   createdAt: Date;
 }> = [
   {
@@ -76,6 +77,7 @@ const SEED_SERMONS: Array<{
     book: null,
     chapter: null,
     verse: null,
+    duration: null,
     createdAt: new Date('2026-01-05T10:00:00.000Z'),
   },
   {
@@ -90,6 +92,7 @@ const SEED_SERMONS: Array<{
     book: 'Бытие',
     chapter: 1,
     verse: [1, 2],
+    duration: 1800,
     createdAt: new Date('2026-01-04T10:00:00.000Z'),
   },
   {
@@ -104,6 +107,7 @@ const SEED_SERMONS: Array<{
     book: 'Исход',
     chapter: 2,
     verse: 3,
+    duration: null,
     createdAt: new Date('2026-01-03T10:00:00.000Z'),
   },
   {
@@ -118,6 +122,7 @@ const SEED_SERMONS: Array<{
     book: null,
     chapter: null,
     verse: null,
+    duration: 2400,
     createdAt: new Date('2026-01-02T10:00:00.000Z'),
   },
   {
@@ -132,6 +137,7 @@ const SEED_SERMONS: Array<{
     book: null,
     chapter: null,
     verse: null,
+    duration: null,
     createdAt: new Date('2026-01-01T10:00:00.000Z'),
   },
 ];
@@ -1648,6 +1654,7 @@ describe('SermonService', () => {
         book: sermon.book,
         chapter: sermon.chapter,
         verse: sermon.verse,
+        duration: sermon.duration,
         position,
         playlists: SEED_PLAYLIST_SERMON_JOINS.filter(
           (join) => join.sermonId === sermonId,
@@ -1694,6 +1701,7 @@ describe('SermonService', () => {
         book: sermon.book,
         chapter: sermon.chapter,
         verse: sermon.verse,
+        duration: sermon.duration,
         playlists: SEED_PLAYLIST_SERMON_JOINS.filter(
           (join) => join.sermonId === sermonId,
         )
