@@ -2,6 +2,14 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.24.0] - 2026-12-25
+
+### Features
+- add duration field with migration, projections and backfill script (#165)
+
+### Bug Fixes
+- align tests with nullable duration field (#165)
+
 ## [0.23.2] - 2026-12-15
 
 ### Bug Fixes
