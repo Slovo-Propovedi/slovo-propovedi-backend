@@ -22,6 +22,7 @@
     "upload-sermons": "node scripts/upload-sermons.mjs",
     "backfill-created-at": "node --env-file-if-exists=.env scripts/backfill-created-at.mjs",
     "backfill-covers": "node --env-file-if-exists=.env dist/scripts/backfill-covers.js",
+    "backfill-sermon-durations": "node --env-file-if-exists=.env scripts/backfill-sermon-durations.mjs",
     "bump-version": "node scripts/bump-version.mjs",
     "prepare": "husky"
   },
@@ -40,6 +41,7 @@
     "helmet": "^9.0.0",
     "js-yaml": "^5.5.0",
     "minio": "^8.0.7",
+    "music-metadata": "^13.7.0",
     "nestjs-zod": "^5.6.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",

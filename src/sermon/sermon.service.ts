@@ -266,6 +266,7 @@ export class SermonService {
         // land as an explicit NULL in the column, not an omitted INSERT field.
         chapter: createSermonDto.chapter ?? null,
         verse: createSermonDto.verse ?? null,
+        duration: createSermonDto.duration ?? null,
       });
       const savedSermon = await this.sermonRepository.save(sermon);
       await this.attachSermonToPlaylists(
@@ -954,6 +955,9 @@ export class SermonService {
       if (updateSermonDto.verse !== undefined) {
         updateFields.verse = updateSermonDto.verse;
       }
+      if (updateSermonDto.duration !== undefined) {
+        updateFields.duration = updateSermonDto.duration;
+      }
 
       // The DTO superRefine rule is request-scoped: it only sees the fields
       // present in THIS request, so a PATCH that changes verse while leaving
@@ -1104,6 +1108,7 @@ export class SermonService {
       book: sermon.book,
       chapter: sermon.chapter,
       verse: sermon.verse,
+      duration: sermon.duration ?? null,
       playlists: (sermon.playlistJoins ?? []).map((join) =>
         this.normalizePlaylistRelations(join.playlist),
       ),
@@ -1158,6 +1163,7 @@ export class SermonService {
           book: sermonJoin.sermon.book,
           chapter: sermonJoin.sermon.chapter,
           verse: sermonJoin.sermon.verse,
+          duration: sermonJoin.sermon.duration ?? null,
           position: sermonJoin.position,
           playlists: (sermonJoin.sermon.playlistJoins ?? []).map(
             (playlistJoin) => ({

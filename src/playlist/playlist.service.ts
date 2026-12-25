@@ -775,6 +775,7 @@ export class PlaylistService {
           book: sermonJoin.sermon.book,
           chapter: sermonJoin.sermon.chapter,
           verse: sermonJoin.sermon.verse,
+          duration: sermonJoin.sermon.duration ?? null,
           position: sermonJoin.position,
           playlists: (sermonJoin.sermon.playlistJoins ?? []).map((pj) => ({
             id: pj.playlist.id,

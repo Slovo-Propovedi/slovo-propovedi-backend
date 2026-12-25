@@ -17,6 +17,7 @@ export interface UpdateSermon {
   book?: string;
   chapter?: number | number[] | null;
   verse?: number | number[] | (number | number[])[] | null;
+  duration?: number | null;
 }
 
 export type NormalizedSermonResponse = z.infer<

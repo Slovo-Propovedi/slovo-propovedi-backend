@@ -1,0 +1,29 @@
+-- =============================================================================
+-- Migration 020: sermon audio duration in seconds (2026-12-25)
+-- =============================================================================
+--
+-- Stores the duration of a sermon's audio file in whole seconds. Clients use
+-- it to show track length and a seek bar without downloading the file.
+--
+-- The column is nullable on purpose: existing rows get their values from the
+-- backfill (`npm run backfill-sermon-durations`), and only a readable audio
+-- header can provide a value. Until then clients treat `null` as unknown.
+--
+-- APPLY BEFORE deploying the tag that serves the duration contract: the
+-- sermon module selects `duration` on every read, so the column must exist
+-- before the new code runs.
+--
+-- This migration is IDEMPOTENT — safe to run more than once:
+--   * ADD COLUMN IF NOT EXISTS
+--
+-- Fresh databases get the same column directly from sql/bootstrap.sql, so
+-- running this migration there is a no-op.
+--
+-- Run as the DB owner, e.g.:
+--   psql -h <host> -U <user> -d <db> -f sql/migrations/020_add_sermon_duration.sql
+--
+-- REVERT (rollback on a broken deploy):
+--   ALTER TABLE sermon DROP COLUMN IF EXISTS duration;
+-- =============================================================================
+
+ALTER TABLE sermon ADD COLUMN IF NOT EXISTS duration integer;

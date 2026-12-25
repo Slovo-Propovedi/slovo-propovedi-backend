@@ -64,6 +64,7 @@
 | `fileName` (cover update) | `maxLength: 255`, stored-object shape (`uuid.ext`) | Смена изображения обложки: значение становится ключом объекта MinIO, произвольные строки недопустимы |
 | `label` (cover create/update) | `maxLength: 100` (trim) | Человекочитаемое название обложки для поиска; `fileName` не меняется, `null` в PATCH сбрасывает |
 | `imageWidth` / `imageHeight` (cover response) | `integer` (`int32`), nullable | Размеры **оригинального** изображения: клиент декодирует blurhash-placeholder в этом аспекте (`contentFit: cover`, центрирование) — пиксель-стабильно; `null` до бэкфилла размеров |
+| `duration` (sermon create/update) | `integer`, `minimum: 0`, nullable | Длительность аудиозаписи в секундах; `null` — неизвестна. В ответах `SermonEntity`/`PlaylistSermon` — `integer \| null` (`int32`), заполняется бэкфиллом из аудиофайла |
 | `query` (covers list) | `maxLength: 100` (trim) | Поиск по `label`/`fileName`; пустое значение — полный список |
 | `sortBy` (covers list) | enum `name`/`uploadedAt`/`id`, default `uploadedAt` | Порядок списка обложек: название A→Z, дата загрузки (новые сверху), uuid (новые uuidv7 первыми) |
 | `order` (covers list) | enum `asc`/`desc`, optional | Направление сортировки обложек; при отсутствии — направление по умолчанию для `sortBy` (`name` — asc, `uploadedAt` — desc, `id` — desc); тайбрейкер `id` следует основному направлению |

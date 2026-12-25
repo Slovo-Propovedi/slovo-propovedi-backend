@@ -55,6 +55,14 @@ export class SermonEntity {
   @Column({ name: 'verse', type: 'json', nullable: true })
   verse?: number | number[] | (number | number[])[];
 
+  /**
+   * Audio duration in whole seconds. Nullable: existing rows get the value
+   * from the duration backfill, and only a readable audio header can provide
+   * it.
+   */
+  @Column({ name: 'duration', type: 'integer', nullable: true })
+  duration?: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

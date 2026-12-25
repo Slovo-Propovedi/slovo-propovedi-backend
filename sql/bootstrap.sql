@@ -149,7 +149,10 @@ CREATE TABLE sermon (
     ) STORED,
     -- Creation date — sort=date orders by it (truncated to milliseconds to
     -- match the keyset cursor precision). Mirrors migration 013.
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- Audio duration in whole seconds; nullable until the backfill fills it
+    -- from the audio file. Mirrors migration 020.
+    duration integer
 );
 
 -- ---------------------------------------------------------------------------

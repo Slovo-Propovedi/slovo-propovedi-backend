@@ -142,6 +142,27 @@ node --env-file-if-exists=.env scripts/backfill-created-at.mjs --help
 
 Скрипт идемпотентен (mtime объектов стабильны) и не меняет ничего, кроме `created_at`. Переменные окружения — те же, что у приложения: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `MINIO_ENDPOINT`, `MINIO_MAIN_PORT_IN`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`; bucket — `files` (как `MinioService.BUCKET_NAME`). Запускать после применения миграции 013 (до деплоя тега или сразу после — на работу API это не влияет).
 
+## Скрипт бэкфилла длительностей — `scripts/backfill-sermon-durations.mjs`
+
+Заполняет `sermon.duration` (целые секунды) после миграции [`020_add_sermon_duration.sql`](../sql/migrations/020_add_sermon_duration.sql): колонка nullable, старые строки остаются `NULL`, пока скрипт не прочитает заголовок аудиофайла в MinIO через `music-metadata`. **По умолчанию — dry-run**: печатает план и ничего не пишет.
+
+Запуск:
+
+```bash
+npm run backfill-sermon-durations            # dry-run: план без записи
+npm run backfill-sermon-durations -- --apply # записать длительности
+node --env-file-if-exists=.env scripts/backfill-sermon-durations.mjs --help
+```
+
+Флаги:
+
+| Флаг | Описание |
+|---|---|
+| `--apply` | записать длительности в БД (без флага — только план) |
+| `-h`, `--help` | справка (exit 0) |
+
+Обрабатываются только проповеди с заданным `audio-url` и `duration IS NULL`; длительность округляется до целых секунд. Строки без `audio-url`, с URL вне bucket `files` или с нечитаемым аудио пропускаются и перечисляются в итоге. Скрипт идемпотентен: `UPDATE ... WHERE duration IS NULL` не перезаписывает уже заполненные значения. Переменные окружения — те же, что у приложения и `backfill-created-at`. Запускать после применения миграции 020.
+
 ## Скрипт бэкфилла обложек — `src/scripts/backfill-covers.ts`
 
 Создаёт обложки (цвет нижней полосы, основной цвет, BlurHash 3×2) для уже
