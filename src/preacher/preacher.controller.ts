@@ -17,7 +17,7 @@ import { FindAllPreachersQueryDto } from './dto/find-all-preachers-query.dto';
 import { FindSermonsQueryDto } from './dto/find-sermons-query.dto';
 import { PreacherResponseDto } from './dto/preacher-response.dto';
 import { AllPreachersResponseDto } from './dto/all-preachers-response.dto';
-import { AllSermonsResponseDto } from '../sermon/dto/all-sermons-response.dto';
+import { AllPreacherSermonsResponseDto } from './dto/all-preacher-sermons-response.dto';
 import { StatusPreacherResponseDto } from './dto/status-preacher-response.dto';
 import { AuthGuard } from '../auth/guard/auth.guard';
 import { RolesGuard } from '../auth/guard/roles.guard';
@@ -54,11 +54,11 @@ export class PreacherController {
   }
 
   @Get(':id/sermons')
-  @ZodResponse({ type: AllSermonsResponseDto })
+  @ZodResponse({ type: AllPreacherSermonsResponseDto })
   async findSermons(
     @Param() params: IdParamDto,
     @Query() query: FindSermonsQueryDto,
-  ): Promise<AllSermonsResponseDto> {
+  ): Promise<AllPreacherSermonsResponseDto> {
     return await this.preacherService.findSermons(params.id, query);
   }
 

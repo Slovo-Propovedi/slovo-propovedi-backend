@@ -12,22 +12,18 @@ import { PreacherEntity } from './entities/preacher.entity';
 import {
   AllPreachersResponse,
   NormalizedPreacherResponse,
+  PreacherSermonsResponse,
   StatusPreacherResponse,
 } from './interfaces/interface';
 import { CoversService } from 'src/covers/covers.service';
 import { toPreacherResponse } from './preacher.mapper';
 import { MinioService } from 'src/minio/minio.service';
-import { AllSermonsResponse } from 'src/sermon/interfaces/interface';
-import { SermonService } from 'src/sermon/sermon.service';
+import {
+  SermonService,
+  SermonsByPreacherQuery,
+} from 'src/sermon/sermon.service';
 import { PlaylistAggregatesService } from 'src/playlist/playlist-aggregates.service';
 import { toInternalServerError } from 'src/shared/internal-error';
-
-export interface PreacherSermonsQuery {
-  take?: number;
-  cursor?: string;
-  page?: number;
-  limit?: number;
-}
 
 /** Escapes LIKE metacharacters so a search term is matched literally. */
 const escapeLikePattern = (value: string): string =>
@@ -95,8 +91,8 @@ export class PreacherService {
 
   async findSermons(
     id: string,
-    query: PreacherSermonsQuery,
-  ): Promise<AllSermonsResponse> {
+    query: SermonsByPreacherQuery,
+  ): Promise<PreacherSermonsResponse> {
     try {
       await this.findOne(id);
       return await this.sermonService.findAllByPreacher(id, query);

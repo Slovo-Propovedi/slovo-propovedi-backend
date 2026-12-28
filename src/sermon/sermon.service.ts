@@ -1257,7 +1257,7 @@ export class SermonService {
       // Read the stored file URLs before the row is gone: the DB deletion stays
       // the source of truth and always succeeds; file cleanup is best-effort.
       const sermon = await this.sermonRepository.findOne({ where: { id } });
-      await this.dataSource.transaction(async (manager) => {
+      await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
         const playlistIds = await this.findPlaylistIdsContainingSermon(
           manager,
           id,

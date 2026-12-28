@@ -12,7 +12,7 @@
 | `POST /preachers` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | body `CreatePreacherDto` | `PreacherResponseDto` | `create` |
 | `GET /preachers` | публичный | query `FindAllPreachersQueryDto` | `AllPreachersResponseDto` | `findAll(search?)` |
 | `GET /preachers/:id` | публичный | param `IdParamDto` | `PreacherResponseDto` | `findOne` |
-| `GET /preachers/:id/sermons` | публичный | param `IdParamDto` + query `FindSermonsQueryDto` | `AllSermonsResponseDto` | `findSermons` |
+| `GET /preachers/:id/sermons` | публичный | param `IdParamDto` + query `FindSermonsQueryDto` | `AllPreacherSermonsResponseDto` | `findSermons` |
 | `PATCH /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` + body `UpdatePreacherDto` | `StatusPreacherResponseDto` | `update` |
 | `DELETE /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` | `StatusPreacherResponseDto` | `remove` |
 
@@ -69,7 +69,7 @@
 `findSermons(id, query)` (`src/preacher/preacher.service.ts`) — публичный список проповедей проповедника:
 
 - Сначала проверяет существование проповедника через `findOne(id)` (та же проекция с `cover`); отсутствие → `NotFoundException('Preacher with id "<id>" not found')`.
-- Делегирует пагинацию в `SermonService.findAllByPreacher(id, query)` (`src/sermon/sermon.service.ts`; `PreacherModule` импортирует `SermonModule`). Форма ответа — `AllSermonsResponse` (`{ sermons, count, nextCursor }`), DTO ответа переиспользуется из модуля `sermon` (`AllSermonsResponseDto`, схема эквивалентна `PreacherControllerFindSermonsResponse`).
+- Делегирует пагинацию в `SermonService.findAllByPreacher(id, query)` (`src/sermon/sermon.service.ts`; `PreacherModule` импортирует `SermonModule`). Форма ответа — `{ sermons, count, nextCursor }`, DTO ответа — собственный `AllPreacherSermonsResponseDto` (`src/preacher/dto/all-preacher-sermons-response.dto.ts`) над схемой `PreacherControllerFindSermonsResponse`.
 - Пагинация — как у `GET /sermons`:
   - **offset** (`page`/`limit`, либо без параметров): `page ?? 1`, `limit ?? 100` (`DEFAULT_PAGE_LIMIT`), сортировка `createdAt DESC, id DESC`; фильтр через `innerJoin sermon.preacherJoins WHERE preacherId = :preacherId`; страница id (`DISTINCT`), затем граф `assembleSermonGraph` с восстановлением порядка; `count` — общее число проповедей проповедника, `nextCursor: null`.
   - **keyset** (`take` + `cursor`): тот же составной курсор `{ createdAt, id }` (base64 JSON, миллисекундная точность `date_trunc('milliseconds', sermon.created_at)`), `take + 1` строк для определения следующей страницы; `count: null`, `nextCursor` — курсор следующей страницы или `null`.
@@ -92,6 +92,7 @@
 | `src/preacher/dto/find-sermons-query.dto.ts` | `PreacherControllerFindSermonsQueryParams` + `.extend({ take/page/limit: z.coerce.number()..., cursor: z.string().min(1).optional() })` + `.superRefine(...)` — взаимоисключение `page`/`limit` с `take`/`cursor` |
 | `src/preacher/dto/preacher-response.dto.ts` | `PreacherControllerCreateResponse` — используется для `create` и `findOne` |
 | `src/preacher/dto/all-preachers-response.dto.ts` | `PreacherControllerFindAllResponse` — `{ preachers, count }` |
+| `src/preacher/dto/all-preacher-sermons-response.dto.ts` | `PreacherControllerFindSermonsResponse` — ответ `GET /preachers/:id/sermons` |
 | `src/preacher/dto/status-preacher-response.dto.ts` | `PreacherControllerUpdateResponse` — используется для `update` и `remove` (`RemoveResponse` той же формы) |
 
 Param `:id` валидируется общим `IdParamDto` (`src/shared/dto/id-param.dto.ts`). Схемы — строгие (`zod.strictObject`: неизвестные ключи отклоняются); DTO — тонкие обёртки `createZodDto` над сгенерированными схемами `src/generated/index.ts` (именованных `PreacherEntity`/`PreacherHint` орваловских экспортов нет — всё инлайн в `PreacherController*`).

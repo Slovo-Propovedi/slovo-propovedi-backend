@@ -14,7 +14,7 @@ import { FindAllPreachersQueryDto } from './dto/find-all-preachers-query.dto';
 import { FindSermonsQueryDto } from './dto/find-sermons-query.dto';
 import { PreacherResponseDto } from './dto/preacher-response.dto';
 import { AllPreachersResponseDto } from './dto/all-preachers-response.dto';
-import { AllSermonsResponseDto } from 'src/sermon/dto/all-sermons-response.dto';
+import { AllPreacherSermonsResponseDto } from './dto/all-preacher-sermons-response.dto';
 import { StatusPreacherResponseDto } from './dto/status-preacher-response.dto';
 
 const PREACHER_ID = '019b8000-0000-7000-8000-000000000001';
@@ -150,7 +150,7 @@ describe('PreacherController', () => {
         'ZOD_SERIALIZER_DTO_OPTIONS',
         handlerOf('findSermons'),
       ),
-    ).toBe(AllSermonsResponseDto);
+    ).toBe(AllPreacherSermonsResponseDto);
     expect(
       Reflect.getMetadata('ZOD_SERIALIZER_DTO_OPTIONS', handlerOf('update')),
     ).toBe(StatusPreacherResponseDto);

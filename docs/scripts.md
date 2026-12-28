@@ -195,7 +195,7 @@ node --env-file-if-exists=.env scripts/backfill-preachers.mjs --help
 
 Скрипт идемпотентен: повторный прогон `--apply --recalc-aggregates` по существующим данным — no-op (`SELECT` по точному имени, `ON CONFLICT DO NOTHING`, `DELETE`+`INSERT` даёт тот же набор связей). Сравнение `artist` = `name` строгое (не `LIKE`/`ILIKE`), поэтому пробелы, подчёркивания, `%` и апострофы матчатся буквально; однофамильцы в `preachers` допускаются (`name` не UNIQUE) — связь выбирает первую запись по `id`. Все операции — локальный SQL без сети/ретраев. Переменные окружения только PostgreSQL-овые: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (MinIO не нужен). Запись (`--apply`) выполняется одной транзакцией.
 
-Прод-порядок: применить миграции **021 и 022** → задеплоить тег с preacher-модулем → `npm run backfill-preachers -- --recalc-aggregates` (dry-run, сверить план) → `npm run backfill-preachers -- --apply --recalc-aggregates` → проверить `GET /playlists/{id}` (поле `durationSeconds`, `preachers`) и `GET /sections` (агрегаты плейлистов в разделах).
+Прод-порядок: применить миграции **021 и 022** → задеплоить тег с preacher-модулем → `npm run backfill-preachers -- --recalc-aggregates` (dry-run, сверить план) → `npm run backfill-preachers -- --apply --recalc-aggregates` → проверить `GET /playlists/{id}` (поле `durationSeconds`, `preachers`) и `GET /sections` (агрегаты плейлистов в разделах). Запускать `--apply --recalc-aggregates` желательно в окне без активных конкурентных мутаций плейлистов/проповедей: каждая серверная мутация и так делает собственный пересчёт, но между `DELETE` и `INSERT` скрипта возможно временное устаревание прочитанного.
 
 ## Скрипт бэкфилла обложек — `src/scripts/backfill-covers.ts`
 

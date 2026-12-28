@@ -2837,6 +2837,17 @@ describe('SermonService', () => {
       expect(result).toEqual({ status: 'success' });
     });
 
+    it('runs the delete and recalculation in a SERIALIZABLE transaction', async () => {
+      arrange({ id: 's-1', audioUrl: null, textFileUrl: null });
+
+      await service.remove('s-1');
+
+      expect(dataSource.transaction).toHaveBeenCalledWith(
+        'SERIALIZABLE',
+        expect.any(Function),
+      );
+    });
+
     it('recalculates the playlists that contained the sermon after deleting it', async () => {
       arrange({ id: 's-1', audioUrl: null, textFileUrl: null });
       playlistSermonJoinRepository.find.mockResolvedValue([

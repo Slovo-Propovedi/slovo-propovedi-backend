@@ -57,11 +57,11 @@ const SECTION_ORDER = {
   playlistJoins: {
     position: 'ASC',
     playlist: {
-      preacherJoins: { preacher: { name: 'ASC' } },
+      preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } },
       sectionJoins: { position: 'ASC' },
       sermonJoins: {
         position: 'ASC',
-        sermon: { preacherJoins: { preacher: { name: 'ASC' } } },
+        sermon: { preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } } },
       },
     },
   },

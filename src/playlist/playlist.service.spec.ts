@@ -51,10 +51,10 @@ const PLAYLIST_RELATIONS = {
 const PLAYLIST_ORDER = {
   createdAt: 'DESC',
   id: 'DESC',
-  preacherJoins: { preacher: { name: 'ASC' } },
+  preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } },
   sermonJoins: {
     position: 'ASC',
-    sermon: { preacherJoins: { preacher: { name: 'ASC' } } },
+    sermon: { preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } } },
   },
   sectionJoins: { position: 'ASC' },
 };
