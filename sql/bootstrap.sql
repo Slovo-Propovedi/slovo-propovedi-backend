@@ -117,6 +117,19 @@ CREATE TABLE covers (
 );
 
 -- ---------------------------------------------------------------------------
+-- preachers (preachers catalog — optional avatar cover)
+-- ---------------------------------------------------------------------------
+-- `name` is intentionally NOT unique (namesakes are allowed). `avatar_cover_id`
+-- references `covers(id)` ON DELETE SET NULL (same policy as sermon.cover_id).
+-- Mirrors sql/migrations/021_create_preachers.sql.
+CREATE TABLE preachers (
+    id uuid DEFAULT uuidv7() NOT NULL,
+    name character varying(200) NOT NULL,
+    avatar_cover_id uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
 -- sermon
 -- ---------------------------------------------------------------------------
 CREATE TABLE sermon (
@@ -198,10 +211,15 @@ CREATE TABLE playlist (
 -- ---------------------------------------------------------------------------
 -- Many-to-many join tables
 --
--- These are backed by explicit join entities (PlaylistSermonJoinEntity /
--- SectionPlaylistJoinEntity) with a surrogate `id` primary key plus a UNIQUE
--- constraint on the FK pair — the pair uniqueness preserves the old composite
--- PK invariant ("a sermon is in a playlist at most once").
+-- playlist_sermons_sermon / section_playlists_playlist are backed by explicit
+-- join entities (PlaylistSermonJoinEntity / SectionPlaylistJoinEntity) with a
+-- surrogate `id` primary key plus a UNIQUE constraint on the FK pair — the pair
+-- uniqueness preserves the old composite PK invariant ("a sermon is in a
+-- playlist at most once") — and carry `position` for drag-and-drop ordering.
+--
+-- sermon_preacher (SermonPreacherJoinEntity, mirrors migration 021) instead has
+-- a COMPOSITE PRIMARY KEY (sermon_id, preacher_id) and NO surrogate `id` /
+-- `position`: preacher order on a sermon is not part of the model.
 -- ---------------------------------------------------------------------------
 CREATE TABLE playlist_sermons_sermon (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -219,6 +237,11 @@ CREATE TABLE section_playlists_playlist (
     "position" integer NOT NULL DEFAULT 0
 );
 
+CREATE TABLE sermon_preacher (
+    sermon_id uuid NOT NULL,
+    preacher_id uuid NOT NULL
+);
+
 -- ---------------------------------------------------------------------------
 -- Primary keys
 -- ---------------------------------------------------------------------------
@@ -234,6 +257,8 @@ ALTER TABLE ONLY playlist_sermons_sermon
     ADD CONSTRAINT "PK_playlist_sermons_sermon_id" PRIMARY KEY (id);
 ALTER TABLE ONLY section_playlists_playlist
     ADD CONSTRAINT "PK_section_playlists_playlist_id" PRIMARY KEY (id);
+ALTER TABLE ONLY sermon_preacher
+    ADD CONSTRAINT "PK_sermon_preacher" PRIMARY KEY (sermon_id, preacher_id);
 ALTER TABLE ONLY revoked_refresh_token
     ADD CONSTRAINT "PK_revoked_refresh_token" PRIMARY KEY (id);
 ALTER TABLE ONLY invidious_instance
@@ -244,10 +269,14 @@ ALTER TABLE ONLY feature_flag_override
     ADD CONSTRAINT "PK_feature_flag_override_id" PRIMARY KEY (id);
 ALTER TABLE ONLY covers
     ADD CONSTRAINT "PK_covers_id" PRIMARY KEY (id);
+ALTER TABLE ONLY preachers
+    ADD CONSTRAINT "PK_preachers_id" PRIMARY KEY (id);
 
 -- ---------------------------------------------------------------------------
 -- Unique constraints
 -- ---------------------------------------------------------------------------
+-- No UNIQUE on preachers.name (namesakes are allowed); sermon_preacher pair
+-- uniqueness is enforced by its composite PRIMARY KEY above (migration 021).
 ALTER TABLE ONLY "user"
     ADD CONSTRAINT "UQ_e12875dfb3b1d92d7d7c5377e22" UNIQUE (email);
 ALTER TABLE ONLY "user"
@@ -274,6 +303,8 @@ CREATE INDEX "IDX_5ce6a49a1e80041f94cb5152fe" ON playlist_sermons_sermon USING b
 CREATE INDEX "IDX_7fd858f1b2a29fa7a6a5ab2c77" ON playlist_sermons_sermon USING btree ("sermonId");
 CREATE INDEX "IDX_39bacf40bb28fa91cdf8c3e1ea" ON section_playlists_playlist USING btree ("playlistId");
 CREATE INDEX "IDX_7e60b48429a43494fcd98f0a70" ON section_playlists_playlist USING btree ("sectionId");
+-- Reverse FK lookup on sermon_preacher (preacher_id; sermon_id is covered by the composite PK) — mirrors migration 021.
+CREATE INDEX idx_sermon_preacher_preacher_id ON sermon_preacher USING btree (preacher_id);
 -- Global section ordering (reorder + list endpoints) — mirrors migration 001.
 CREATE INDEX idx_section_position ON section USING btree (position);
 -- GIN index for full-text search (search_vector @@ tsquery) — mirrors migration 005.
@@ -301,6 +332,12 @@ ALTER TABLE ONLY sermon
     ADD CONSTRAINT "FK_sermon_cover_id" FOREIGN KEY (cover_id) REFERENCES covers(id) ON DELETE SET NULL;
 ALTER TABLE ONLY playlist
     ADD CONSTRAINT "FK_playlist_cover_id" FOREIGN KEY (cover_id) REFERENCES covers(id) ON DELETE SET NULL;
+ALTER TABLE ONLY preachers
+    ADD CONSTRAINT "FK_preachers_avatar_cover_id" FOREIGN KEY (avatar_cover_id) REFERENCES covers(id) ON DELETE SET NULL;
+ALTER TABLE ONLY sermon_preacher
+    ADD CONSTRAINT "FK_sermon_preacher_sermon" FOREIGN KEY (sermon_id) REFERENCES sermon(id) ON DELETE CASCADE;
+ALTER TABLE ONLY sermon_preacher
+    ADD CONSTRAINT "FK_sermon_preacher_preacher" FOREIGN KEY (preacher_id) REFERENCES preachers(id) ON DELETE CASCADE;
 ALTER TABLE ONLY revoked_refresh_token
     ADD CONSTRAINT "FK_revoked_refresh_token_user" FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE;
 ALTER TABLE ONLY feature_flag_override

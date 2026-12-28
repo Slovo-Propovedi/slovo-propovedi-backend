@@ -24,7 +24,7 @@
 
 ## Сущности и связи
 
-Одиннадцать сущностей загружаются по glob-шаблону. Все, кроме `InvidiousInstanceEntity`, — с uuid-PK (`@PrimaryGeneratedColumn('uuid')`); на уровне БД default — нативный `uuidv7()` (time-ordered, PostgreSQL ≥ 18; расширение `uuid-ossp` не используется). У `InvidiousInstanceEntity` PK — автоинкрементный integer.
+Тринадцать сущностей загружаются по glob-шаблону. Все, кроме `InvidiousInstanceEntity` и `SermonPreacherJoinEntity`, — с uuid-PK (`@PrimaryGeneratedColumn('uuid')`); на уровне БД default — нативный `uuidv7()` (time-ordered, PostgreSQL ≥ 18; расширение `uuid-ossp` не используется). У `InvidiousInstanceEntity` PK — автоинкрементный integer, у `SermonPreacherJoinEntity` — составной PK (`sermon_id`, `preacher_id`) через `@PrimaryColumn`.
 
 ### `User` — таблица `user`
 
@@ -75,7 +75,7 @@
 | `created_at` | timestamptz | NOT NULL, default `now()` (`@CreateDateColumn`) — дата добавления; ключ `sort=date` и keyset-курсора |
 | `duration` | integer | nullable — длительность аудиозаписи в секундах; заполняется create/update и бэкфиллом из аудиофайла; `null` — неизвестна |
 
-Связь: `@OneToMany(() => PlaylistSermonJoinEntity, join => join.sermon, { cascade: true })` → `playlistJoins`.
+Связи: `@OneToMany(() => PlaylistSermonJoinEntity, join => join.sermon, { cascade: true })` → `playlistJoins`; плюс M2M с проповедниками через `SermonPreacherJoinEntity` (`sermon_preacher`, см. ниже) — в ответе проецируется в массив `preachers`.
 
 ### `PlaylistEntity` — таблица `playlist`
 
@@ -109,7 +109,31 @@
 | `image_height` | integer | nullable — высота **оригинального** изображения в пикселях; заполняется create/PATCH и бэкфиллом размеров |
 | `created_at` | timestamptz | NOT NULL, default `now()` |
 
-Связи: `SermonEntity.cover` и `PlaylistEntity.cover` — `@ManyToOne` на `covers(id)` с `ON DELETE SET NULL` (удаление обложки не удаляет контент, он откатывается на `artwork`).
+Связи: `SermonEntity.cover` и `PlaylistEntity.cover` — `@ManyToOne` на `covers(id)` с `ON DELETE SET NULL` (удаление обложки не удаляет контент, он откатывается на `artwork`); `PreacherEntity` ссылается на `covers(id)` через `avatar_cover_id` с тем же `ON DELETE SET NULL` (при удалении обложки `avatar` проповедника становится `null`).
+
+### `PreacherEntity` — таблица `preachers`
+
+`src/preacher/entities/preacher.entity.ts`. Проповедник — отдельная сущность каталога (спека 0.26.1) с ФИО и опциональной аватаркой из `covers`.
+
+| Колонка | Тип | Ограничения |
+|---------|-----|-------------|
+| `id` | uuid | PK (`PK_preachers_id`), default `uuidv7()` |
+| `name` | varchar(200) | NOT NULL; **не UNIQUE** — однофамильцы допускаются (длина 200 — как `maxLength: 200` в OpenAPI `PreacherEntity`/`CreatePreacherDto`) |
+| `avatar_cover_id` | uuid | nullable, FK → `covers(id)` `ON DELETE SET NULL` (`FK_preachers_avatar_cover_id`) — аватарка через обложку |
+| `created_at` | timestamptz | NOT NULL, default `now()` (`@CreateDateColumn`) |
+
+В БД хранится только FK `avatar_cover_id` (колонки `avatar` в таблице нет); поле `avatar` (`string \| null`) в ответах — публичный URL аватарки, строящийся по `file_name` связанной записи `covers` (`null`, если аватарка не назначена). Связь с проповедями — N:M через `SermonPreacherJoinEntity` (`sermon_preacher`). Таблица и начальные связи с существующими проповедями наполняются бэкфиллом `npm run backfill-preachers` после миграции 021. Пути к файлам сущностей указаны для модуля `src/preacher/` (сами TypeORM-сущности и модуль добавляются следующими шагами #165; DDL фиксируется заранее миграцией 021).
+
+### `SermonPreacherJoinEntity` — таблица `sermon_preacher`
+
+`src/preacher/entities/sermon-preacher-join.entity.ts`. Join «проповедь ↔ проповедник» (M2M) без порядка следования.
+
+| Колонка | Тип | Ограничения |
+|---------|-----|-------------|
+| `sermon_id` | uuid | NOT NULL, FK → `sermon(id)` `ON DELETE CASCADE` (`FK_sermon_preacher_sermon`); первая часть составного PK `PK_sermon_preacher (sermon_id, preacher_id)` |
+| `preacher_id` | uuid | NOT NULL, FK → `preachers(id)` `ON DELETE CASCADE` (`FK_sermon_preacher_preacher`); вторая часть составного PK; индекс `idx_sermon_preacher_preacher_id` для выборок проповедей проповедника |
+
+> ⚠️ Осознанное отличие от `playlist_sermons_sermon` и `section_playlists_playlist`: здесь **составной PK `(sermon_id, preacher_id)`** (`@PrimaryColumn` на обеих колонках), **без суррогатного `id` и без `position`**, и отдельный UNIQUE на пару не нужен (уникальность пары — сам PK). Порядок проповедников у проповеди не моделируется; суррогатный `id` + UNIQUE на пару в соседних join-таблицах существуют ради колонки `position` (история — миграция `001_add_positions.sql`). Отдельный индекс по одному `sermon_id` тоже не нужен — его покрывает левый префикс составного PK. Каскадное удаление связей срабатывает при удалении как проповеди, так и проповедника; сами проповеди и проповедники не удаляются.
 
 ### `PlaylistSermonJoinEntity` — таблица `playlist_sermons_sermon`
 
@@ -256,9 +280,35 @@
   is-description-title-on-slide-large
   where-is-slide-title-located
   border-radius
+
+ ── Проповедники: sermon N:M preachers через sermon_preacher (migration 021) ──
+
+ covers
+ ──────────────
+  id (PK, uuid)
+  file_name (UQ)
+   ▲
+   │ 1:N (avatar_cover_id FK -> covers, ON DELETE SET NULL)
+   │
+ preachers                            sermon
+ ──────────────                       ──────────────
+  id (PK, uuid)                        id (PK, uuid)
+  name           (varchar(200), не UQ) title / artist / ...
+  avatar_cover_id (FK -> covers)       ...
+  created_at
+   │ 1:N                              │ 1:N
+   │                                  │
+   ▼                                  ▼
+  ┌────────────────────────────────────────────────┐
+  │ sermon_preacher                                │
+  │   sermon_id   (PK, FK -> sermon, CASCADE)      │
+  │   preacher_id (PK, FK -> preachers, CASCADE)   │
+  │   -- composite PK (sermon_id, preacher_id)     │
+  │   -- no surrogate id, no position              │
+  └────────────────────────────────────────────────┘
 ```
 
-Связи по `position` (drag-and-drop): `section.position` — глобальный порядок разделов; `playlist_sermons_sermon.position` — порядок проповедей в плейлисте; `section_playlists_playlist.position` — порядок плейлистов в разделе.
+Связи по `position` (drag-and-drop): `section.position` — глобальный порядок разделов; `playlist_sermons_sermon.position` — порядок проповедей в плейлисте; `section_playlists_playlist.position` — порядок плейлистов в разделе. `sermon_preacher` в `position`-порядок **не входит**: составной PK `(sermon_id, preacher_id)` хранит только факт связи N:M между `sermon` и `preachers`.
 
 > ✅ Сервисы нормализуют отношения на уровне БД: `order`-объекты в `find`/QueryBuilder сортируют join-ы по `position` ASC, чтобы не пересортировывать в памяти (`SERMON_ORDER`, `PLAYLIST_ORDER`, `SECTION_ORDER`).
 
@@ -278,7 +328,7 @@
 
 | Файл | Что делает |
 |------|------------|
-| `sql/bootstrap.sql` | **свежая БД** (требует **PostgreSQL 18+**): таблицы `user`, `revoked_refresh_token`, `invidious_instance`, `feature_flag` + `feature_flag_override`, `sermon`, `section`, `playlist`, join-таблицы `playlist_sermons_sermon` + `section_playlists_playlist` (суррогатный `id` PK + UNIQUE FK-пара + `position`), PK, UNIQUE (`user.email`, `user.username`, `revoked_refresh_token.token_hash`, `invidious_instance.url`, `feature_flag.key`, `feature_flag_override`(`flag_id`,`user_id`), join-пары), 5 btree-индексов на FK-колонках (включая `ix_feature_flag_override_user` на `feature_flag_override.user_id`), FK с `ON DELETE/UPDATE CASCADE` (включая `revoked_refresh_token.user_id → user(id)` и обе FK `feature_flag_override`), btree-индекс `idx_section_position` на `section.position` (глобальное упорядочивание разделов), сид флагов `read`/`study`; uuid-PK default — нативный `uuidv7()` (time-ordered, без расширения `uuid-ossp`), а `sermon.created_at`/`playlist.created_at` — `timestamptz DEFAULT now() NOT NULL`. Таблица `covers` и nullable `cover_id` на `sermon`/`playlist` (FK `ON DELETE SET NULL`, btree-индексы) — зеркалят migration 016; nullable `label` на `covers` — migration 017; nullable `file_uploaded_at` — migration 018; nullable `image_width`/`image_height` — migration 019; nullable `duration` на `sermon` — migration 020. Исторически соответствует выходу TypeORM `synchronize` 0.3.17 (плюс hand-maintained имена констрейнтов). |
+| `sql/bootstrap.sql` | **свежая БД** (требует **PostgreSQL 18+**): таблицы `user`, `revoked_refresh_token`, `invidious_instance`, `feature_flag` + `feature_flag_override`, `sermon`, `section`, `playlist`, join-таблицы `playlist_sermons_sermon` + `section_playlists_playlist` (суррогатный `id` PK + UNIQUE FK-пара + `position`), PK, UNIQUE (`user.email`, `user.username`, `revoked_refresh_token.token_hash`, `invidious_instance.url`, `feature_flag.key`, `feature_flag_override`(`flag_id`,`user_id`), join-пары), 5 btree-индексов на FK-колонках (включая `ix_feature_flag_override_user` на `feature_flag_override.user_id`), FK с `ON DELETE/UPDATE CASCADE` (включая `revoked_refresh_token.user_id → user(id)` и обе FK `feature_flag_override`), btree-индекс `idx_section_position` на `section.position` (глобальное упорядочивание разделов), сид флагов `read`/`study`; uuid-PK default — нативный `uuidv7()` (time-ordered, без расширения `uuid-ossp`), а `sermon.created_at`/`playlist.created_at` — `timestamptz DEFAULT now() NOT NULL`. Таблица `covers` и nullable `cover_id` на `sermon`/`playlist` (FK `ON DELETE SET NULL`, btree-индексы) — зеркалят migration 016; nullable `label` на `covers` — migration 017; nullable `file_uploaded_at` — migration 018; nullable `image_width`/`image_height` — migration 019; nullable `duration` на `sermon` — migration 020; таблицы `preachers` и `sermon_preacher` (составной PK `PK_sermon_preacher (sermon_id, preacher_id)` без суррогатного `id`/`position`, FK `avatar_cover_id → covers(id) ON DELETE SET NULL`, CASCADE FK связей, индекс `idx_sermon_preacher_preacher_id`) — зеркалят migration 021. Исторически соответствует выходу TypeORM `synchronize` 0.3.17 (плюс hand-maintained имена констрейнтов). |
 | `sql/migrate-add-username.sql` | **существующие БД** (2026-08-06): `ADD COLUMN IF NOT EXISTS username`, backfill NULL→`'admin'` (совпадает с playbook-var `slovo_admin_user_username`), `SET NOT NULL`, пересоздание UNIQUE `UQ_78a916df40e02a9deb1c4b75edb`. Идемпотентен. |
 | `sql/migrations/001_add_positions.sql` | **существующие БД** (2026-08-07): `ADD COLUMN IF NOT EXISTS position` на `section`, `playlist_sermons_sermon`, `section_playlists_playlist`; конвертация join-таблиц с составного PK на суррогатный `id` (DO-блоки, идемпотентно); backfill позиций через `ROW_NUMBER()` (guard `WHERE position = 0`); индекс `idx_section_position`. Идемпотентен. |
 | `sql/migrations/002_add_user_roles.sql` | **существующие БД** (2026-08-14): `ADD COLUMN IF NOT EXISTS role` на `user`; backfill `NULL → 'admin'` (все прежние аккаунты были неявными админами); `SET DEFAULT 'user'` (least privilege для новых); `SET NOT NULL`; CHECK `user_role_check` (DO-блок, идемпотентно). Идемпотентен. |
@@ -300,6 +350,7 @@
 | `sql/migrations/018_add_cover_file_uploaded_at.sql` | **существующие БД** (2026-12-03): `ALTER TABLE covers ADD COLUMN IF NOT EXISTS file_uploaded_at timestamp with time zone` — дата загрузки файла в MinIO (`lastModified`) для сортировки `sortBy=uploadedAt` (OpenAPI 0.24.4). **Применять до деплоя тега**: модуль читает `file_uploaded_at` в каждом ответе и в `ORDER BY` сортировки по умолчанию. Идемпотентен (на fresh-bootstrap БД — no-op). Revert: `ALTER TABLE covers DROP COLUMN IF EXISTS file_uploaded_at`. |
 | `sql/migrations/019_add_cover_image_dimensions.sql` | **существующие БД** (2026-12-04): `ALTER TABLE covers ADD COLUMN IF NOT EXISTS image_width integer` + `image_height integer` — размеры оригинала для пиксель-стабильного placeholder'а (OpenAPI 0.24.6). **Применять до деплоя тега**: модуль селектит обе колонки в каждом ответе обложки. Идемпотентен (на fresh-bootstrap БД — no-op). Revert: `ALTER TABLE covers DROP COLUMN IF EXISTS image_width; ... image_height`. |
 | `sql/migrations/020_add_sermon_duration.sql` | **существующие БД** (2026-12-25): `ALTER TABLE sermon ADD COLUMN IF NOT EXISTS duration integer` — длительность аудиозаписи в секундах (nullable; заполняется бэкфиллом `npm run backfill-sermon-durations`). **Применять до деплоя тега**: модуль селектит `duration` в каждом ответе sermon. Идемпотентен (на fresh-bootstrap БД — no-op). Revert: `ALTER TABLE sermon DROP COLUMN IF EXISTS duration`. |
+| `sql/migrations/021_create_preachers.sql` | **существующие БД** (2026-12-28): `CREATE TABLE IF NOT EXISTS preachers` (`id` uuid default `uuidv7()`, `name` `varchar(200)` NOT NULL без UNIQUE, nullable `avatar_cover_id`, `created_at`) и `sermon_preacher` (`sermon_id`, `preacher_id` — составной PK `PK_sermon_preacher`, **без суррогатного `id` и `position`**); FK `FK_preachers_avatar_cover_id` → `covers(id) ON DELETE SET NULL`, FK `FK_sermon_preacher_sermon`/`FK_sermon_preacher_preacher` → `ON DELETE CASCADE` (guard по `pg_constraint`), индекс `idx_sermon_preacher_preacher_id(preacher_id)`. **Применять до деплоя тега**: preacher-модуль читает обе таблицы, а ответы sermon/playlist/section — обязательное поле `preachers`. Идемпотентен (`CREATE TABLE IF NOT EXISTS` + guard по `pg_constraint` + `CREATE INDEX IF NOT EXISTS`; на fresh-bootstrap БД — no-op). После деплоя нужен бэкфилл `npm run backfill-preachers` (dry-run по умолчанию → `--apply`). Revert: `DROP TABLE IF EXISTS sermon_preacher; DROP TABLE IF EXISTS preachers;`. |
 
 Команды применения (как DB-owner):
 
@@ -338,6 +389,8 @@ psql -h <host> -U <user> -d <db> -f sql/migrations/015_rekey_uuid_v7.sql
 > ⚠️ **После миграции 019 нужен бэкфилл размеров**, иначе клиент не получает аспект оригинала и использует layout по умолчанию: `npm run backfill-covers -- --fill-image-dimensions`, затем с `--apply` (см. [`modules/covers.md`](./modules/covers.md) → «Заполнение размеров изображения»).
 
 > ⚠️ **После миграции 020 нужен бэкфилл длительностей**, иначе `duration` остаётся `null` у всех старых проповедей: `npm run backfill-sermon-durations` (dry-run по умолчанию), сверьте план и повторите с `--apply` (см. [`scripts.md`](./scripts.md) → «Скрипт бэкфилла длительностей»).
+
+> ⚠️ **После миграции 021 и деплоя тега нужен бэкфилл проповедников**, иначе связи `sermon_preacher` у существующих проповедей остаются пустыми (и `preachers` — пустым в их ответах): `npm run backfill-preachers` (dry-run по умолчанию), сверьте план и повторите с `--apply`. Сама миграция 021 должна быть применена **до деплоя тега**.
 
 > ⚠️ **Миграция 014 требует PostgreSQL 18+.** На кластере старше 18 она останавливается на precheck с явной ошибкой и ничего не меняет — это осознанный fail-fast, а не fallback на `uuid_generate_v4()`. Сначала обновите PostgreSQL, затем примените 014. Fresh-bootstrap (`sql/bootstrap.sql`) также требует PostgreSQL 18+.
 
