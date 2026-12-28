@@ -44,7 +44,7 @@ if (!parsedVersion) {
 }
 
 // --- Guard: never rewrite version files over uncommitted work ---
-const workingTreeIsDirty = execSync('git status --porcelain', { encoding: 'utf-8' }).trim().length > 0
+const workingTreeIsDirty = execSync('git status --porcelain -- . ":(exclude).opencode"', { encoding: 'utf-8' }).trim().length > 0
 if (workingTreeIsDirty) {
   exitError('Working tree is not clean. Commit or stash changes before bumping the version.')
 }
