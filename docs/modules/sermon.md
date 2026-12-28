@@ -175,29 +175,30 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 
 ## `getDistinctValues` — уникальные проповедники и книги (автодополнение)
 
-Отдаёт два **независимых** списка ранее использованных значений — `{ artists, books }` — для автодополнения полей `artist`/`book` в формах админки.
+Отдаёт `{ artists, books, preachers }` для автодополнения полей форм админки.
 
-- **Два отдельных запроса**, а не `DISTINCT` по двум колонкам вместе: `SELECT DISTINCT (artist, book)` вернул бы пары «проповедник + книга», а списки должны быть независимыми.
-- Каждый запрос фильтрует на уровне SQL: `IS NOT NULL` и `btrim(..., E' \t\n\r') <> ''` — NULL и пустые/пробельные значения (включая табы и переводы строк) не попадают в ответ.
-- Порядок — **алфавитный**, задан `ORDER BY ... ASC` в SQL (детерминированный).
+- `artists` / `books` — **два отдельных запроса**, а не `DISTINCT` по двум колонкам вместе: `SELECT DISTINCT (artist, book)` вернул бы пары «проповедник + книга», а списки должны быть независимыми. Каждый запрос фильтрует на уровне SQL: `IS NOT NULL` и `btrim(..., E' \t\n\r') <> ''` — NULL и пустые/пробельные значения (включая табы и переводы строк) не попадают в ответ. Порядок — **алфавитный** (`ORDER BY ... ASC`).
+- `preachers` — **весь каталог** `preachers` (не только уже привязанные к проповедям; подсказки админ-формы с переходом к сущности), `ORDER BY name ASC, id ASC`, проекция `{ id, name, avatar }` через `toPreacherResponse` (`src/preacher/preacher.mapper.ts`) с загрузкой `cover`.
 - Маршрут **публичный** (как `findAll`); объявлен **до** `@Get(':id')` — иначе статический сегмент `distinct-values` был бы перехвачен параметром `:id`.
 
-## `create` (SERIALIZABLE) и привязка к плейлистам
+## `create` (SERIALIZABLE) и привязка к плейлистам/проповедникам
 
-- `create` сохраняет проповедь, затем `attachSermonToPlaylists(savedSermon, playlistsIds)`.
-- Привязка к плейлистам — **SERIALIZABLE**-транзакция: для каждого плейлиста `max(position)`, новая позиция `(max ?? -1) + 1` — защита от конкурентных дублей позиций.
+- `create` целиком идёт в **SERIALIZABLE**-транзакции: сохранение проповеди → `attachSermonToPlaylists` (`max(position) + 1` для каждого плейлиста — защита от конкурентных дублей позиций) → синхронизация `preacherIds` → пересчёт агрегатов затронутых плейлистов (`PlaylistAggregatesService.recalculatePlaylistAggregates(manager, playlistsIds)` для плейлистов, куда добавили). Ошибка на любом шаге откатывает всё.
+- **`preacherIds`** (`≤ 1000` строк, без `format: uuid` — так в спеке): при передаче все id должны существовать в `preachers` (иначе `404 Not Found` `Some preachers not found`), затем создаются link-строки `sermon_preacher` (дубликаты дедуплицируются). Поле `artist` хук **не трогает** — оно остаётся независимым legacy-полем. Отсутствующий ключ — связи не меняются.
 - **`description: null` → `''`.** Схема `SermonControllerCreateBody` допускает `description: null` (`zod.string().nullable()`), но колонка `sermon.description` в БД — `NOT NULL` (см. [`../db.md`](../db.md), `sql/bootstrap.sql`), поэтому сервис приводит `null` к пустой строке на границе: `description: dto.description ?? ''`. Иначе INSERT с `NULL` падал бы HTTP 500 (нарушение not-null constraint).
 
-## `update` и `syncSermonPlaylistMembership`
+## `update` и синхронизация связей/агрегатов
 
-- `update` строит `updateFields` только из заданных полей (по `!== undefined`) и `sermonRepository.update(id, updateFields)`.
+- `update` строит `updateFields` только из заданных полей (по `!== undefined`) и `sermonRepository.update(id, updateFields)`; изменение полей и синхронизация связей/агрегатов идут одной **SERIALIZABLE**-транзакцией.
 - Если `description` задан и равен `null` — то же приведение, что в `create`: `updateFields.description = dto.description ?? ''` (UPDATE с `NULL` нарушил бы `NOT NULL` так же, как INSERT).
 - `update` дополнительно проверяет **эффективные** `chapter`/`verse` (присутствующий в запросе ключ, иначе — сохранённое значение): комбинация, валидная в рамках одного запроса, но недопустимая для сохранённого состояния (диапазон глав + не-null не-диапазонный стих), возвращает 400 с тем же сообщением, что и DTO.
-- Затем `syncSermonPlaylistMembership(existingSermon, playlistsIds)`: разница текущих join-ов и желаемого набора — удаляет лишние, добавляет недостающие (`attachSermonToPlaylists`). Возвращает `{ status: 'success' }`.
+- `playlistsIds !== undefined` → `syncSermonPlaylistMembership`: разница текущих join-ов и желаемого набора — удаляет лишние, добавляет недостающие (`attachSermonToPlaylists`).
+- `preacherIds !== undefined` → **replace-set** `sermon_preacher`: валидация существования id как в `create`, удаление убывших, добавление недостающих; пустой массив снимает все связи. `artist` не меняется; `undefined` — связи не трогаются.
+- Пересчёт агрегатов затронутых плейлистов — **один вызов** `recalculatePlaylistAggregates(manager, union)` в той же транзакции; в union входят старые плейлисты проповеди ∪ новые `playlistsIds`, а также плейлисты проповеди при изменении `duration` или `preacherIds`. Возвращает `{ status: 'success' }`.
 
 ## `remove`
 
-Удаляет строку из БД, затем (best-effort) чистит аудио- и текстовый файлы из MinIO через `MinioService.removeObjectByName`. URL читаются до удаления строки (пока запись ещё существует).
+Удаляет строку из БД (в транзакции: до удаления читаются плейлисты, содержащие проповедь; после удаления — `recalculatePlaylistAggregates` по ним), затем (best-effort) чистит аудио- и текстовый файлы из MinIO через `MinioService.removeObjectByName`. URL читаются до удаления строки (пока запись ещё существует).
 
 `audioUrl`/`textFileUrl` приходят от клиента (схема проверяет только префикс пути `/files/`, host любой), поэтому перед удалением объекта действуют защитные проверки — иначе модератор мог бы прописать в проповедь ссылку на чужое аудио или обложку и удалением проповеди стереть этот файл:
 
@@ -219,7 +220,7 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 | `src/sermon/dto/distinct-values-response.dto.ts` | distinct-values |
 | `src/sermon/dto/status-sermon-response.dto.ts` | update/remove |
 
-> ✅ Входные схемы `create`/`update` ограничены: `title` ≤ 300, `description` ≤ 10000, `artist` ≤ 200, `book` ≤ 100, `artwork` ≤ 2048 и пустая строка либо `http(s)://`-ссылка, `playlistsIds` ≤ 1000. `textFileUrl`/`audioUrl` — `format: uri`, ≤ 2048 и путь начинается с `/files/` (любой host; nullable сохранён), `youtubeUrl` — `http(s)://`-URL ≤ 2048. `duration` — целое число секунд `minimum: 0` или `null` (необязательное поле: отсутствие ключа в `create` даёт `NULL`, в `update` — «не менять»). Схемы `javascript:`/`data:` в `youtubeUrl`/`artwork` отклоняются (защита от stored XSS: клиенты выводят эти значения в `href`/`src`). Ответы ограничений не несут (legacy-строки должны сериализоваться); `duration` в ответе нормализуется `?? null`. Полная таблица — [`../contracts/rest-api.md`](../contracts/rest-api.md).
+> ✅ Входные схемы `create`/`update` ограничены: `title` ≤ 300, `description` ≤ 10000, `artist` ≤ 200, `book` ≤ 100, `artwork` ≤ 2048 и пустая строка либо `http(s)://`-ссылка, `playlistsIds` ≤ 1000, `preacherIds` ≤ 1000 (строки без проверки формата uuid — так в спеке; существование проверяет сервис). `textFileUrl`/`audioUrl` — `format: uri`, ≤ 2048 и путь начинается с `/files/` (любой host; nullable сохранён), `youtubeUrl` — `http(s)://`-URL ≤ 2048. `duration` — целое число секунд `minimum: 0` или `null` (необязательное поле: отсутствие ключа в `create` даёт `NULL`, в `update` — «не менять»). Схемы `javascript:`/`data:` в `youtubeUrl`/`artwork` отклоняются (защита от stored XSS: клиенты выводят эти значения в `href`/`src`). Ответы ограничений не несут (legacy-строки должны сериализоваться); `duration` в ответе нормализуется `?? null`. Полная таблица — [`../contracts/rest-api.md`](../contracts/rest-api.md).
 
 > ✅ **Cross-field правило «глава-диапазон»** (OpenAPI 0.13.0): `chapter` — `integer | [integer, integer] | null`; `verse` — `integer | [integer, integer] | (integer | [integer, integer])[] | null` (список разрозненных отрезков, например `[[9,18],20]`). Диапазон глав (`chapter: [3, 4]`) обязан сочетаться с диапазоном стихов (`verse: [16, 2]`) или отсутствием стиха (`verse: null`) — одиночный стих (`verse: 16`) и список отрезков (`verse: [[9,18],20]`) не могут быть привязаны к диапазону глав (отрезки имеют смысл только внутри одной главы). Оба DTO (`create`/`update`) навешивают `.superRefine(...)` на сгенерированную схему: `Array.isArray(chapter) && verse !== undefined && verse !== null && !isVerseRange(verse)` → ошибка `'verse must be a two-integer range or null when chapter is a range'` по пути `verse`. `chapter`/`verse` — **необязательные** ключи (book-only ссылка валидна): отсутствующий ключ в `create` нормализуется в `null` на границе сервиса, в `update` — означает «не менять поле». Правило продублировано в сервисе: `update()` проверяет **эффективные** значения (присутствующий ключ, иначе сохранённое) — дыра «cross-request» (PATCH меняет стих, не трогая главу) закрыта на сервисном уровне. **Неоднозначность на проводе:** массив из ровно двух целых чисел всегда трактуется как диапазон — список отрезков из двух одиночных стихов неотличим от диапазона, поэтому клиенты оборачивают одиночные стихи как `[n,n]` (`[[9,9],[20,20]]`). Сгенерированная схема не переписывается — правило добавляется поверх (см. [`../validation-pipeline.md`](../validation-pipeline.md)).
 

@@ -10,6 +10,8 @@ import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist
 import { MinioModule } from 'src/minio/minio.module';
 import { UsersModule } from 'src/users/users.module';
 import { CoversModule } from 'src/covers/covers.module';
+import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
+import { PlaylistAggregatesModule } from 'src/playlist/playlist-aggregates.module';
 
 @Module({
   imports: [
@@ -19,12 +21,15 @@ import { CoversModule } from 'src/covers/covers.module';
       PlaylistSermonJoinEntity,
       SectionEntity,
       SectionPlaylistJoinEntity,
+      PreacherEntity,
     ]),
     MinioModule,
     // Cover validation (coverId must reference an existing cover).
     CoversModule,
     // AuthGuard re-checks the live user (role/token_version) on every request.
     UsersModule,
+    // Stored playlist aggregate recalculation (leaf module, no cycles).
+    PlaylistAggregatesModule,
   ],
   controllers: [SermonController],
   providers: [SermonService],

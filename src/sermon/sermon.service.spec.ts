@@ -2,6 +2,7 @@ import {
   BadRequestException,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
@@ -22,6 +23,9 @@ import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { MinioService } from 'src/minio/minio.service';
 import { CoversService } from 'src/covers/covers.service';
+import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
+import { SermonPreacherJoinEntity } from 'src/preacher/entities/sermon-preacher-join.entity';
+import { PlaylistAggregatesService } from 'src/playlist/playlist-aggregates.service';
 
 // Mirror of the service's canonical tsvector expression — asserting the exact
 // string guards the runtime behavior against accidental edits to SEARCH_WEIGHTS
@@ -288,10 +292,30 @@ describe('SermonService', () => {
     delete: jest.Mock;
   };
   let playlistRepository: { find: jest.Mock };
-  let playlistSermonJoinRepository: { createQueryBuilder: jest.Mock };
+  let playlistSermonJoinRepository: {
+    createQueryBuilder: jest.Mock;
+    find: jest.Mock;
+    delete: jest.Mock;
+    maximum: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+  };
   let sectionPlaylistJoinRepository: { createQueryBuilder: jest.Mock };
   let sectionRepository: { find: jest.Mock };
-  let minioService: { removeObjectByName: jest.Mock };
+  let preacherRepository: { find: jest.Mock };
+  let sermonPreacherJoinRepository: {
+    find: jest.Mock;
+    delete: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+  };
+  let playlistAggregatesService: { recalculatePlaylistAggregates: jest.Mock };
+  let minioService: {
+    removeObjectByName: jest.Mock;
+    buildFileUrl: jest.Mock;
+  };
+  let dataSource: { transaction: jest.Mock };
+  let manager: { query: jest.Mock; getRepository: jest.Mock };
 
   beforeEach(async () => {
     sermonRepository = {
@@ -304,11 +328,55 @@ describe('SermonService', () => {
       delete: jest.fn(),
     };
     playlistRepository = { find: jest.fn() };
-    playlistSermonJoinRepository = { createQueryBuilder: jest.fn() };
+    playlistSermonJoinRepository = {
+      createQueryBuilder: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
+      delete: jest.fn(),
+      maximum: jest.fn().mockResolvedValue(null),
+      create: jest.fn((value: unknown) => value),
+      save: jest.fn(),
+    };
     sectionPlaylistJoinRepository = { createQueryBuilder: jest.fn() };
     sectionRepository = { find: jest.fn() };
-    minioService = { removeObjectByName: jest.fn() };
+    preacherRepository = { find: jest.fn().mockResolvedValue([]) };
+    sermonPreacherJoinRepository = {
+      find: jest.fn().mockResolvedValue([]),
+      delete: jest.fn(),
+      create: jest.fn((value: unknown) => value),
+      save: jest.fn(),
+    };
+    playlistAggregatesService = { recalculatePlaylistAggregates: jest.fn() };
+    minioService = {
+      removeObjectByName: jest.fn(),
+      buildFileUrl: jest.fn(
+        (fileName: string) => `https://files.test/files/${fileName}`,
+      ),
+    };
     const coversService = { assertExists: jest.fn() };
+
+    const repositoriesByEntity = new Map<unknown, unknown>([
+      [SermonEntity, sermonRepository],
+      [PlaylistEntity, playlistRepository],
+      [PlaylistSermonJoinEntity, playlistSermonJoinRepository],
+      [SectionEntity, sectionRepository],
+      [SectionPlaylistJoinEntity, sectionPlaylistJoinRepository],
+      [PreacherEntity, preacherRepository],
+      [SermonPreacherJoinEntity, sermonPreacherJoinRepository],
+    ]);
+    manager = {
+      query: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn((entity: unknown) =>
+        repositoriesByEntity.get(entity),
+      ),
+    };
+    dataSource = {
+      transaction: jest.fn((...args: Array<unknown>): Promise<unknown> => {
+        const callback = args[args.length - 1] as (
+          transactionManager: typeof manager,
+        ) => Promise<unknown>;
+        return callback(manager);
+      }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -334,6 +402,10 @@ describe('SermonService', () => {
           useValue: sectionPlaylistJoinRepository,
         },
         {
+          provide: getRepositoryToken(PreacherEntity),
+          useValue: preacherRepository,
+        },
+        {
           provide: MinioService,
           useValue: minioService,
         },
@@ -342,8 +414,12 @@ describe('SermonService', () => {
           useValue: coversService,
         },
         {
+          provide: PlaylistAggregatesService,
+          useValue: playlistAggregatesService,
+        },
+        {
           provide: getDataSourceToken(),
-          useValue: {},
+          useValue: dataSource,
         },
       ],
     }).compile();
@@ -1633,6 +1709,7 @@ describe('SermonService', () => {
       expect(result).toEqual({
         artists: ['Антоний', 'Иоанн'],
         books: ['Бытие'],
+        preachers: [],
       });
     });
 
@@ -1677,7 +1754,52 @@ describe('SermonService', () => {
 
       const result = await service.getDistinctValues();
 
-      expect(result).toEqual({ artists: [], books: [] });
+      expect(result).toEqual({ artists: [], books: [], preachers: [] });
+    });
+
+    it('returns the whole preachers catalog as hints ordered by name ASC, id ASC', async () => {
+      sermonRepository.createQueryBuilder
+        .mockReturnValueOnce(mockQueryBuilder([]))
+        .mockReturnValueOnce(mockQueryBuilder([]));
+      preacherRepository.find.mockResolvedValue([
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'Антоний',
+          cover: null,
+        },
+        {
+          id: '00000000-0000-4000-8000-000000000002',
+          name: 'Иоанн',
+          cover: {
+            id: 'cover-1',
+            fileName: 'avatar-1.png',
+            label: 'Иоанн',
+            primaryColor: '#000000',
+            bottomColor: '#ffffff',
+            blurhash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+          },
+        },
+      ]);
+
+      const result = await service.getDistinctValues();
+
+      expect(preacherRepository.find).toHaveBeenCalledWith({
+        relations: { cover: true },
+        order: { name: 'ASC', id: 'ASC' },
+      });
+      expect(result.preachers).toEqual([
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          name: 'Антоний',
+          avatar: null,
+        },
+        expect.objectContaining({
+          id: '00000000-0000-4000-8000-000000000002',
+          name: 'Иоанн',
+          avatar: 'https://files.test/files/avatar-1.png',
+        }),
+      ]);
     });
   });
 
@@ -1851,6 +1973,287 @@ describe('SermonService', () => {
       ).rejects.toThrow(BadRequestException);
 
       expect(sermonRepository.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('create (preacherIds sync + playlist aggregate maintenance)', () => {
+    function arrangeCreate() {
+      sermonRepository.create.mockImplementation((value: unknown) => value);
+      sermonRepository.save.mockImplementation(async (value: object) => ({
+        ...value,
+        id: 's-1',
+      }));
+      sermonRepository.findOne.mockResolvedValue({
+        id: 's-1',
+        title: 'Тест',
+        description: '',
+        artist: 'Автор',
+        artwork: '',
+        playlists: [],
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      preacherRepository.find.mockResolvedValue([
+        { id: 'pr-1' },
+        { id: 'pr-2' },
+      ]);
+    }
+
+    it('creates sermon_preacher links, keeps artist, and recalculates the added playlists', async () => {
+      arrangeCreate();
+
+      await service.create({
+        title: 'Тест',
+        description: '',
+        artist: 'Автор',
+        artwork: '',
+        playlistsIds: ['pl-1'],
+        preacherIds: ['pr-2', 'pr-1', 'pr-2'],
+      } as never);
+
+      expect(preacherRepository.find).toHaveBeenCalledWith({
+        select: { id: true },
+        where: { id: In(['pr-2', 'pr-1']) },
+      });
+      expect(sermonPreacherJoinRepository.save).toHaveBeenCalledWith([
+        { sermonId: 's-1', preacherId: 'pr-2' },
+        { sermonId: 's-1', preacherId: 'pr-1' },
+      ]);
+      expect(sermonRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ artist: 'Автор' }),
+      );
+      expect(sermonRepository.update).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('rejects unknown preacher ids without writing links or recalculating', async () => {
+      arrangeCreate();
+      preacherRepository.find.mockResolvedValue([{ id: 'pr-1' }]);
+
+      await expect(
+        service.create({
+          title: 'Тест',
+          description: '',
+          artist: 'Автор',
+          artwork: '',
+          playlistsIds: ['pl-1'],
+          preacherIds: ['pr-1', 'missing'],
+        } as never),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('leaves preacher links untouched when preacherIds is absent', async () => {
+      arrangeCreate();
+
+      await service.create({
+        title: 'Тест',
+        description: '',
+        artist: 'Автор',
+        artwork: '',
+      } as never);
+
+      expect(preacherRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('accepts an empty preacherIds array without creating links', async () => {
+      arrangeCreate();
+
+      await service.create({
+        title: 'Тест',
+        description: '',
+        artist: 'Автор',
+        artwork: '',
+        preacherIds: [],
+      } as never);
+
+      expect(preacherRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.find).toHaveBeenCalledTimes(1);
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('update (preacherIds replace-set + playlist aggregate maintenance)', () => {
+    function arrangeUpdate(existing: Record<string, unknown> = {}) {
+      sermonRepository.findOne.mockResolvedValue({
+        id: 's-1',
+        title: 'Тест',
+        description: 'Старое',
+        artist: 'Автор',
+        artwork: '',
+        chapter: null,
+        verse: null,
+        duration: 100,
+        ...existing,
+      });
+      sermonRepository.update.mockResolvedValue({ affected: 1 });
+      playlistSermonJoinRepository.find.mockResolvedValue([
+        { playlistId: 'pl-1', sermonId: 's-1' },
+      ]);
+    }
+
+    it('adds missing preacher links and recalculates the sermon playlists without touching artist', async () => {
+      arrangeUpdate();
+      sermonPreacherJoinRepository.find.mockResolvedValue([
+        { sermonId: 's-1', preacherId: 'pr-1' },
+      ]);
+      preacherRepository.find.mockResolvedValue([
+        { id: 'pr-1' },
+        { id: 'pr-2' },
+      ]);
+
+      await service.update('s-1', {
+        preacherIds: ['pr-1', 'pr-2'],
+      } as never);
+
+      expect(sermonRepository.update).toHaveBeenCalledWith('s-1', {});
+      expect(sermonPreacherJoinRepository.delete).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.save).toHaveBeenCalledWith([
+        { sermonId: 's-1', preacherId: 'pr-2' },
+      ]);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('removes dropped preacher links', async () => {
+      arrangeUpdate();
+      sermonPreacherJoinRepository.find.mockResolvedValue([
+        { sermonId: 's-1', preacherId: 'pr-1' },
+        { sermonId: 's-1', preacherId: 'pr-2' },
+      ]);
+      preacherRepository.find.mockResolvedValue([{ id: 'pr-2' }]);
+
+      await service.update('s-1', { preacherIds: ['pr-2'] } as never);
+
+      expect(sermonPreacherJoinRepository.delete).toHaveBeenCalledWith({
+        sermonId: 's-1',
+        preacherId: In(['pr-1']),
+      });
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('clears all preacher links for an empty array', async () => {
+      arrangeUpdate();
+      sermonPreacherJoinRepository.find.mockResolvedValue([
+        { sermonId: 's-1', preacherId: 'pr-1' },
+        { sermonId: 's-1', preacherId: 'pr-2' },
+      ]);
+
+      await service.update('s-1', { preacherIds: [] } as never);
+
+      expect(preacherRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.delete).toHaveBeenCalledWith({
+        sermonId: 's-1',
+        preacherId: In(['pr-1', 'pr-2']),
+      });
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('leaves preacher links untouched when preacherIds is absent', async () => {
+      arrangeUpdate();
+
+      await service.update('s-1', { title: 'Новое' } as never);
+
+      expect(preacherRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.find).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.delete).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('rejects unknown preacher ids without touching links or aggregates', async () => {
+      arrangeUpdate();
+      preacherRepository.find.mockResolvedValue([{ id: 'pr-1' }]);
+
+      await expect(
+        service.update('s-1', {
+          preacherIds: ['pr-1', 'missing'],
+        } as never),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(sermonPreacherJoinRepository.delete).not.toHaveBeenCalled();
+      expect(sermonPreacherJoinRepository.save).not.toHaveBeenCalled();
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('recalculates every playlist containing the sermon when duration changes', async () => {
+      arrangeUpdate({ duration: 100 });
+      playlistSermonJoinRepository.find.mockResolvedValue([
+        { playlistId: 'pl-1', sermonId: 's-1' },
+        { playlistId: 'pl-2', sermonId: 's-1' },
+      ]);
+
+      await service.update('s-1', { duration: 200 } as never);
+
+      expect(sermonRepository.update).toHaveBeenCalledWith('s-1', {
+        duration: 200,
+      });
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1', 'pl-2']);
+    });
+
+    it('skips the recalc when duration is unchanged', async () => {
+      arrangeUpdate({ duration: 100 });
+
+      await service.update('s-1', { duration: 100 } as never);
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('treats null → 0 duration as a change', async () => {
+      arrangeUpdate({ duration: null });
+
+      await service.update('s-1', { duration: 0 } as never);
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('recalculates the union of old and new playlists when playlistsIds changes', async () => {
+      arrangeUpdate();
+      playlistSermonJoinRepository.find.mockResolvedValue([
+        { playlistId: 'pl-1', sermonId: 's-1' },
+      ]);
+
+      await service.update('s-1', { playlistsIds: ['pl-2'] } as never);
+
+      expect(playlistSermonJoinRepository.delete).toHaveBeenCalledWith({
+        sermonId: 's-1',
+        playlistId: In(['pl-1']),
+      });
+      expect(playlistSermonJoinRepository.save).toHaveBeenCalledWith({
+        playlistId: 'pl-2',
+        sermonId: 's-1',
+        position: 0,
+      });
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1', 'pl-2']);
     });
   });
 
@@ -2432,6 +2835,35 @@ describe('SermonService', () => {
 
       expect(minioService.removeObjectByName).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 'success' });
+    });
+
+    it('recalculates the playlists that contained the sermon after deleting it', async () => {
+      arrange({ id: 's-1', audioUrl: null, textFileUrl: null });
+      playlistSermonJoinRepository.find.mockResolvedValue([
+        { playlistId: 'pl-1', sermonId: 's-1' },
+        { playlistId: 'pl-2', sermonId: 's-1' },
+        { playlistId: 'pl-1', sermonId: 's-1' },
+      ]);
+
+      await service.remove('s-1');
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1', 'pl-2']);
+      expect(sermonRepository.delete.mock.invocationCallOrder[0]).toBeLessThan(
+        playlistAggregatesService.recalculatePlaylistAggregates.mock
+          .invocationCallOrder[0],
+      );
+    });
+
+    it('does not recalculate when the sermon is in no playlists', async () => {
+      arrange({ id: 's-1', audioUrl: null, textFileUrl: null });
+
+      await service.remove('s-1');
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
     });
   });
 });

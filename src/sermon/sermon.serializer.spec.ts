@@ -14,6 +14,7 @@ import { MinioService } from 'src/minio/minio.service';
 import { CoversService } from 'src/covers/covers.service';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
 import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
+import { PlaylistAggregatesService } from 'src/playlist/playlist-aggregates.service';
 
 // These tests drive the REAL service normalizers and then parse the result
 // through the GENERATED response schemas. Unit tests on the service specs
@@ -223,6 +224,7 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
   let playlistSermonJoinRepository: { createQueryBuilder: jest.Mock };
   let sectionPlaylistJoinRepository: { createQueryBuilder: jest.Mock };
   let sectionRepository: { find: jest.Mock };
+  let dataSource: { transaction: jest.Mock };
 
   beforeEach(async () => {
     sermonRepository = {
@@ -236,6 +238,19 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
     playlistSermonJoinRepository = { createQueryBuilder: jest.fn() };
     sectionPlaylistJoinRepository = { createQueryBuilder: jest.fn() };
     sectionRepository = { find: jest.fn() };
+    dataSource = {
+      transaction: jest.fn(async (...args: unknown[]) => {
+        const callback = args[args.length - 1] as (
+          manager: unknown,
+        ) => Promise<unknown>;
+        return callback({
+          getRepository: (entity: unknown) =>
+            entity === SermonEntity
+              ? sermonRepository
+              : { find: jest.fn().mockResolvedValue([]) },
+        });
+      }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -269,7 +284,15 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
           },
         },
         { provide: CoversService, useValue: { assertExists: jest.fn() } },
-        { provide: getDataSourceToken(), useValue: {} },
+        {
+          provide: getRepositoryToken(PreacherEntity),
+          useValue: { find: jest.fn().mockResolvedValue([]) },
+        },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: { recalculatePlaylistAggregates: jest.fn() },
+        },
+        { provide: getDataSourceToken(), useValue: dataSource },
       ],
     }).compile();
 

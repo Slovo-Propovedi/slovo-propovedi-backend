@@ -10,6 +10,7 @@ import { SermonModule } from 'src/sermon/sermon.module';
 import { UsersModule } from 'src/users/users.module';
 import { CoversModule } from 'src/covers/covers.module';
 import { MinioModule } from 'src/minio/minio.module';
+import { PlaylistAggregatesModule } from './playlist-aggregates.module';
 
 @Module({
   imports: [
@@ -25,6 +26,8 @@ import { MinioModule } from 'src/minio/minio.module';
     // Cover validation + cover URL building for responses.
     CoversModule,
     MinioModule,
+    // Stored playlist aggregate recalculation (leaf module, no cycles).
+    PlaylistAggregatesModule,
   ],
   controllers: [PlaylistController],
   providers: [PlaylistService],

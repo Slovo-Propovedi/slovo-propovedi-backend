@@ -16,7 +16,7 @@
 | `PATCH /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` + body `UpdatePreacherDto` | `StatusPreacherResponseDto` | `update` |
 | `DELETE /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` | `StatusPreacherResponseDto` | `remove` |
 
-`@Controller('preachers')` (`src/preacher/preacher.controller.ts`). Статические сегменты не заведены, поэтому `@Get()` объявлен раньше `@Get(':id')`; вложенный роут `@Get(':id/sermons')` объявлен после `@Get(':id')`. Проекция проповедника (`{ id, name, avatar }`) вынесена в общий маппер `src/preacher/preacher.mapper.ts`: `toPreacherResponse(preacher, buildFileUrl)` и `distinctPreachers(joins, buildFileUrl)` (дедупликация по `id`, сортировка `name ASC`, затем `id ASC`) — им пользуются проекции `preachers` в модулях `sermon` / `playlist` / `section`.
+`@Controller('preachers')` (`src/preacher/preacher.controller.ts`). Статические сегменты не заведены, поэтому `@Get()` объявлен раньше `@Get(':id')`; вложенный роут `@Get(':id/sermons')` объявлен после `@Get(':id')`. Проекция проповедника (`{ id, name, avatar }`) вынесена в общий маппер `src/preacher/preacher.mapper.ts`: `toPreacherResponse(preacher, buildFileUrl)` и `distinctPreachers(joins, buildFileUrl)` (дедупликация по `id`, сортировка `name ASC`, затем `id ASC`) — им пользуются проекции `preachers` в модулях `sermon` / `playlist` / `section`, а также подсказки `preachers` в `GET /sermons/distinct-values` (там — весь каталог, `name ASC, id ASC`).
 
 ## Сущности
 

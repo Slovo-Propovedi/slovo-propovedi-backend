@@ -46,7 +46,7 @@
 
 Сервис тянет `PLAYLIST_RELATIONS` (включая `preacherJoins.preacher.cover` на уровне плейлиста и вложенных проповедей) и нормализует в `NormalizedPlaylistResponse` (`normalizePlaylist`), сортируя `sermonJoins` и `sectionJoins` по `position`, а `preacherJoins` по `preacher.name` на уровне БД (`PLAYLIST_ORDER`).
 
-`durationSeconds` и `preachers` читаются из хранимых полей/связей (миграция 022: `playlist.duration_seconds`, `playlist_preacher`), проецируются через `distinctPreachers` (`name ASC, id ASC`); пересчёт агрегатов при мутациях состава — следующий шаг #165.
+`durationSeconds` и `preachers` читаются из хранимых полей/связей (миграция 022: `playlist.duration_seconds`, `playlist_preacher`), проецируются через `distinctPreachers` (`name ASC, id ASC`). Поддержку хранимых агрегатов выполняет `PlaylistAggregatesService` (см. ниже).
 
 ## `findAll` — полная выборка, offset-пагинация и полнотекстовый поиск (`playlist.service.ts`)
 
@@ -175,6 +175,24 @@ await joinRepository.createQueryBuilder()
 ## `syncPlaylistSectionMembership`
 
 Аналогична `syncSermonPlaylistMembership`: разница текущих `sectionJoins` и желаемого набора `sectionsIds` → удаление лишних, добавление недостающих через `attachPlaylistToSections` (SERIALIZABLE, `max(position) + 1`).
+
+## `PlaylistAggregatesService` — хранимые агрегаты плейлиста
+
+`src/playlist/playlist-aggregates.service.ts` + `PlaylistAggregatesModule` (`src/playlist/playlist-aggregates.module.ts`, leaf-модуль без зависимостей от других модулей приложения; импортируется и `SermonModule`, и `PlaylistModule` без циклов).
+
+Единственный метод:
+
+```ts
+recalculatePlaylistAggregates(manager: EntityManager, playlistIds: string[]): Promise<void>
+```
+
+- Работает **в транзакции вызывающего** через переданный `manager` (свой `manager.query`), поэтому пересчёт атомарен с мутацией состава; `[]` — no-op, id дедуплицируются.
+- **Set-based SQL**, без поэлементных циклов и инкремента/декремента (один список id на все шаги):
+  1. `duration_seconds` — **all-or-nothing**: `CASE WHEN COUNT(*) = COUNT(s.duration) THEN COALESCE(SUM(s.duration), 0) ELSE NULL END` по `playlist_sermons_sermon ps JOIN sermon s` — если у хоть одной проповеди длительность неизвестна, агрегат `NULL`, а не частичная сумма;
+  2. плейлисты **без проповедей** → `duration_seconds = 0` (`NOT EXISTS` по `playlist_sermons_sermon`, `IS DISTINCT FROM 0` — не переписываем уже нулевые);
+  3. `playlist_preacher` — replace-set: `DELETE FROM playlist_preacher WHERE playlist_id = ANY($1)`, затем `INSERT ... SELECT DISTINCT ps."playlistId", sp.preacher_id FROM playlist_sermons_sermon ps JOIN sermon_preacher sp`.
+- **Вызывающие (триггеры):** мутации проповеди в `SermonService` — `create` (плейлисты, куда добавили), `update` (union старых/новых плейлистов и плейлистов проповеди при смене `duration`/`preacherIds`), `remove` (плейлисты, содержавшие проповедь). Список триггеров дополнится мутациями состава плейлиста/раздела на следующем шаге #165.
+- Хранимых триггеров БД и отдельных таблиц агрегатов нет — только колонка `playlist.duration_seconds` и join-таблица `playlist_preacher`.
 
 ## `remove`
 

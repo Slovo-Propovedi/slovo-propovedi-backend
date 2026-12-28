@@ -15,7 +15,7 @@ import { PlaylistEntity } from 'src/playlist/entities/playlist.entity';
 import { PlaylistSermonJoinEntity } from 'src/playlist/entities/playlist-sermon-join.entity';
 import { SectionEntity } from 'src/section/entities/section.entity';
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, EntityManager, In, Repository } from 'typeorm';
 import {
   AllSermonsResponse,
   DistinctValuesResponse,
@@ -43,7 +43,13 @@ import {
   resolveArtwork,
   toNullableCoverResponse,
 } from 'src/covers/cover.mapper';
-import { distinctPreachers } from 'src/preacher/preacher.mapper';
+import {
+  distinctPreachers,
+  toPreacherResponse,
+} from 'src/preacher/preacher.mapper';
+import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
+import { SermonPreacherJoinEntity } from 'src/preacher/entities/sermon-preacher-join.entity';
+import { PlaylistAggregatesService } from 'src/playlist/playlist-aggregates.service';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
 // below encodes the same nested relation graph. `cover` is a single-valued
@@ -257,6 +263,9 @@ export class SermonService {
     private sectionPlaylistJoinRepository: Repository<SectionPlaylistJoinEntity>,
     private readonly minioService: MinioService,
     private readonly coversService: CoversService,
+    @InjectRepository(PreacherEntity)
+    private preacherRepository: Repository<PreacherEntity>,
+    private readonly playlistAggregatesService: PlaylistAggregatesService,
     @InjectDataSource()
     private dataSource: DataSource,
   ) {}
@@ -268,28 +277,50 @@ export class SermonService {
       if (createSermonDto.coverId) {
         await this.coversService.assertExists(createSermonDto.coverId);
       }
-      const sermon = this.sermonRepository.create({
-        title: createSermonDto.title,
-        // The schema allows `description: null`, but the DB column is NOT NULL —
-        // coerce null to '' at the boundary so an INSERT can never violate it.
-        description: createSermonDto.description ?? '',
-        audioUrl: createSermonDto.audioUrl,
-        youtubeUrl: createSermonDto.youtubeUrl,
-        textFileUrl: createSermonDto.textFileUrl,
-        artist: createSermonDto.artist,
-        artwork: createSermonDto.artwork,
-        coverId: createSermonDto.coverId ?? null,
-        book: createSermonDto.book,
-        // chapter/verse are optional in the schema — an absent key must still
-        // land as an explicit NULL in the column, not an omitted INSERT field.
-        chapter: createSermonDto.chapter ?? null,
-        verse: createSermonDto.verse ?? null,
-        duration: createSermonDto.duration ?? null,
-      });
-      const savedSermon = await this.sermonRepository.save(sermon);
-      await this.attachSermonToPlaylists(
-        savedSermon,
-        createSermonDto.playlistsIds,
+      // SERIALIZABLE keeps playlist positions unique and makes the sermon row,
+      // its playlist/preacher links and the playlist aggregate recalculation
+      // commit (or roll back) as one unit.
+      const savedSermon = await this.dataSource.transaction(
+        'SERIALIZABLE',
+        async (manager) => {
+          const sermonRepository = manager.getRepository(SermonEntity);
+          const sermon = sermonRepository.create({
+            title: createSermonDto.title,
+            // The schema allows `description: null`, but the DB column is NOT NULL —
+            // coerce null to '' at the boundary so an INSERT can never violate it.
+            description: createSermonDto.description ?? '',
+            audioUrl: createSermonDto.audioUrl,
+            youtubeUrl: createSermonDto.youtubeUrl,
+            textFileUrl: createSermonDto.textFileUrl,
+            artist: createSermonDto.artist,
+            artwork: createSermonDto.artwork,
+            coverId: createSermonDto.coverId ?? null,
+            book: createSermonDto.book,
+            // chapter/verse are optional in the schema — an absent key must still
+            // land as an explicit NULL in the column, not an omitted INSERT field.
+            chapter: createSermonDto.chapter ?? null,
+            verse: createSermonDto.verse ?? null,
+            duration: createSermonDto.duration ?? null,
+          });
+          const saved = await sermonRepository.save(sermon);
+          await this.attachSermonToPlaylists(
+            manager,
+            saved,
+            createSermonDto.playlistsIds,
+          );
+          await this.syncSermonPreachers(
+            manager,
+            saved.id,
+            createSermonDto.preacherIds,
+          );
+          if (createSermonDto.playlistsIds?.length) {
+            await this.playlistAggregatesService.recalculatePlaylistAggregates(
+              manager,
+              createSermonDto.playlistsIds,
+            );
+          }
+          return saved;
+        },
       );
       return await this.findOne(savedSermon.id);
     } catch (error) {
@@ -1030,9 +1061,22 @@ export class SermonService {
         .orderBy('book', 'ASC')
         .getRawMany<{ book: string }>();
 
+      // Autocomplete hints for the admin form: the WHOLE preachers catalog
+      // (not only preachers already attached to sermons), ordered by
+      // name ASC, id ASC like the catalog list.
+      const preacherRows = await this.preacherRepository.find({
+        relations: { cover: true },
+        order: { name: 'ASC', id: 'ASC' },
+      });
+
       return {
         artists: artistRows.map((row) => row.artist),
         books: bookRows.map((row) => row.book),
+        preachers: preacherRows.map((preacher) =>
+          toPreacherResponse(preacher, (fileName) =>
+            this.minioService.buildFileUrl(fileName),
+          ),
+        ),
       };
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1153,11 +1197,52 @@ export class SermonService {
         throw new BadRequestException(CHAPTER_RANGE_VERSE_MESSAGE);
       }
 
-      await this.sermonRepository.update(id, updateFields);
-      await this.syncSermonPlaylistMembership(
-        existingSermon,
-        updateSermonDto.playlistsIds,
-      );
+      const durationChanged =
+        updateFields.duration !== undefined &&
+        updateFields.duration !== (existingSermon.duration ?? null);
+
+      await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
+        await manager.getRepository(SermonEntity).update(id, updateFields);
+
+        const currentPlaylistIds = await this.findPlaylistIdsContainingSermon(
+          manager,
+          id,
+        );
+        const affectedPlaylistIds = new Set<string>();
+
+        if (updateSermonDto.playlistsIds !== undefined) {
+          await this.syncSermonPlaylistMembership(
+            manager,
+            existingSermon,
+            updateSermonDto.playlistsIds,
+            currentPlaylistIds,
+          );
+          for (const playlistId of currentPlaylistIds) {
+            affectedPlaylistIds.add(playlistId);
+          }
+          for (const playlistId of updateSermonDto.playlistsIds) {
+            affectedPlaylistIds.add(playlistId);
+          }
+        }
+        if (durationChanged || updateSermonDto.preacherIds !== undefined) {
+          for (const playlistId of currentPlaylistIds) {
+            affectedPlaylistIds.add(playlistId);
+          }
+        }
+        if (updateSermonDto.preacherIds !== undefined) {
+          await this.syncSermonPreachers(
+            manager,
+            id,
+            updateSermonDto.preacherIds,
+          );
+        }
+        if (affectedPlaylistIds.size) {
+          await this.playlistAggregatesService.recalculatePlaylistAggregates(
+            manager,
+            [...affectedPlaylistIds],
+          );
+        }
+      });
       return { status: 'success' };
     } catch (error) {
       if (error instanceof HttpException) {
@@ -1172,7 +1257,19 @@ export class SermonService {
       // Read the stored file URLs before the row is gone: the DB deletion stays
       // the source of truth and always succeeds; file cleanup is best-effort.
       const sermon = await this.sermonRepository.findOne({ where: { id } });
-      await this.sermonRepository.delete(id);
+      await this.dataSource.transaction(async (manager) => {
+        const playlistIds = await this.findPlaylistIdsContainingSermon(
+          manager,
+          id,
+        );
+        await manager.getRepository(SermonEntity).delete(id);
+        if (playlistIds.length) {
+          await this.playlistAggregatesService.recalculatePlaylistAggregates(
+            manager,
+            playlistIds,
+          );
+        }
+      });
 
       const candidates: { fileUrl: string; extensions: readonly string[] }[] =
         [];
@@ -1358,6 +1455,7 @@ export class SermonService {
   }
 
   private async attachSermonToPlaylists(
+    manager: EntityManager,
     sermon: SermonEntity,
     playlistIds: string[] | undefined,
   ): Promise<void> {
@@ -1365,43 +1463,39 @@ export class SermonService {
       return;
     }
 
-    // SERIALIZABLE isolation prevents two concurrent attachments from both
-    // reading the same max position and inserting duplicate positions.
-    await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
-      const joinRepository = manager.getRepository(PlaylistSermonJoinEntity);
-      for (const playlistId of playlistIds) {
-        const maxPosition = await joinRepository.maximum('position', {
+    // Runs in the caller's SERIALIZABLE transaction: two concurrent
+    // attachments cannot both read the same max position.
+    const joinRepository = manager.getRepository(PlaylistSermonJoinEntity);
+    for (const playlistId of playlistIds) {
+      const maxPosition = await joinRepository.maximum('position', {
+        playlistId,
+      });
+      await joinRepository.save(
+        joinRepository.create({
           playlistId,
-        });
-        await joinRepository.save(
-          joinRepository.create({
-            playlistId,
-            sermonId: sermon.id,
-            position: (maxPosition ?? -1) + 1,
-          }),
-        );
-      }
-    });
+          sermonId: sermon.id,
+          position: (maxPosition ?? -1) + 1,
+        }),
+      );
+    }
   }
 
   private async syncSermonPlaylistMembership(
+    manager: EntityManager,
     sermon: SermonEntity,
     desiredPlaylistIds: string[] | undefined,
+    currentPlaylistIds: string[],
   ): Promise<void> {
     if (desiredPlaylistIds === undefined) {
       return;
     }
 
-    const currentJoins = await this.playlistSermonJoinRepository.find({
-      where: { sermonId: sermon.id },
-    });
-    const currentPlaylistIds = currentJoins.map((join) => join.playlistId);
-
+    const joinRepository = manager.getRepository(PlaylistSermonJoinEntity);
     const playlistIdsToRemove = currentPlaylistIds.filter(
       (playlistId) => !desiredPlaylistIds.includes(playlistId),
     );
     if (playlistIdsToRemove.length) {
-      await this.playlistSermonJoinRepository.delete({
+      await joinRepository.delete({
         sermonId: sermon.id,
         playlistId: In(playlistIdsToRemove),
       });
@@ -1410,6 +1504,75 @@ export class SermonService {
     const playlistIdsToAdd = desiredPlaylistIds.filter(
       (playlistId) => !currentPlaylistIds.includes(playlistId),
     );
-    await this.attachSermonToPlaylists(sermon, playlistIdsToAdd);
+    await this.attachSermonToPlaylists(manager, sermon, playlistIdsToAdd);
+  }
+
+  private async findPlaylistIdsContainingSermon(
+    manager: EntityManager,
+    sermonId: string,
+  ): Promise<string[]> {
+    const joins = await manager
+      .getRepository(PlaylistSermonJoinEntity)
+      .find({ where: { sermonId } });
+    return this.uniqueIds(joins.map((join) => join.playlistId));
+  }
+
+  /**
+   * Replace-set sync of `sermon_preacher` for a sermon. `undefined` leaves the
+   * links untouched; every listed id must exist (`404` otherwise). `artist` is
+   * never derived from or modified by the preacher links.
+   */
+  private async syncSermonPreachers(
+    manager: EntityManager,
+    sermonId: string,
+    desiredPreacherIds: string[] | undefined,
+  ): Promise<void> {
+    if (desiredPreacherIds === undefined) {
+      return;
+    }
+
+    const uniqueDesiredIds = this.uniqueIds(desiredPreacherIds);
+    await this.assertPreachersExist(manager, uniqueDesiredIds);
+
+    const joinRepository = manager.getRepository(SermonPreacherJoinEntity);
+    const currentJoins = await joinRepository.find({ where: { sermonId } });
+    const currentIds = currentJoins.map((join) => join.preacherId);
+
+    const idsToRemove = currentIds.filter(
+      (preacherId) => !uniqueDesiredIds.includes(preacherId),
+    );
+    if (idsToRemove.length) {
+      await joinRepository.delete({
+        sermonId,
+        preacherId: In(idsToRemove),
+      });
+    }
+
+    const idsToAdd = uniqueDesiredIds.filter(
+      (preacherId) => !currentIds.includes(preacherId),
+    );
+    if (idsToAdd.length) {
+      await joinRepository.save(
+        idsToAdd.map((preacherId) =>
+          joinRepository.create({ sermonId, preacherId }),
+        ),
+      );
+    }
+  }
+
+  private async assertPreachersExist(
+    manager: EntityManager,
+    preacherIds: string[],
+  ): Promise<void> {
+    if (!preacherIds.length) {
+      return;
+    }
+    const preachers = await manager.getRepository(PreacherEntity).find({
+      select: { id: true },
+      where: { id: In(preacherIds) },
+    });
+    if (preachers.length !== preacherIds.length) {
+      throw new NotFoundException('Some preachers not found');
+    }
   }
 }
