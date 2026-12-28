@@ -2,6 +2,14 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.25.1] - 2026-12-28
+
+### Features
+- preacherIds uuid format (spec 0.27.1, #165)
+
+### Maintenance
+- replace stale scaffold with contract smoke suite (#165)
+
 ## [0.25.0] - 2026-12-28
 
 ### Features
