@@ -205,7 +205,11 @@ CREATE TABLE playlist (
     ) STORED,
     -- Creation date — sort=date orders by it (truncated to milliseconds to
     -- match the keyset cursor precision). Mirrors migration 013.
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    -- Total duration of the playlist's sermons in seconds, maintained by
+    -- mutation-time recalculation (migration 022); NULL until
+    -- backfill/recompute — all-or-nothing (never a partial sum).
+    duration_seconds integer
 );
 
 -- ---------------------------------------------------------------------------
@@ -217,9 +221,11 @@ CREATE TABLE playlist (
 -- uniqueness preserves the old composite PK invariant ("a sermon is in a
 -- playlist at most once") — and carry `position` for drag-and-drop ordering.
 --
--- sermon_preacher (SermonPreacherJoinEntity, mirrors migration 021) instead has
--- a COMPOSITE PRIMARY KEY (sermon_id, preacher_id) and NO surrogate `id` /
--- `position`: preacher order on a sermon is not part of the model.
+-- sermon_preacher (SermonPreacherJoinEntity, mirrors migration 021) and
+-- playlist_preacher (PlaylistPreacherJoinEntity, mirrors migration 022) instead
+-- have COMPOSITE PRIMARY KEYs (sermon_id, preacher_id) and (playlist_id,
+-- preacher_id) and NO surrogate `id` / `position`: preacher order on a sermon
+-- or playlist is not part of the model.
 -- ---------------------------------------------------------------------------
 CREATE TABLE playlist_sermons_sermon (
     id uuid DEFAULT uuidv7() NOT NULL,
@@ -242,6 +248,11 @@ CREATE TABLE sermon_preacher (
     preacher_id uuid NOT NULL
 );
 
+CREATE TABLE playlist_preacher (
+    playlist_id uuid NOT NULL,
+    preacher_id uuid NOT NULL
+);
+
 -- ---------------------------------------------------------------------------
 -- Primary keys
 -- ---------------------------------------------------------------------------
@@ -259,6 +270,8 @@ ALTER TABLE ONLY section_playlists_playlist
     ADD CONSTRAINT "PK_section_playlists_playlist_id" PRIMARY KEY (id);
 ALTER TABLE ONLY sermon_preacher
     ADD CONSTRAINT "PK_sermon_preacher" PRIMARY KEY (sermon_id, preacher_id);
+ALTER TABLE ONLY playlist_preacher
+    ADD CONSTRAINT "PK_playlist_preacher" PRIMARY KEY (playlist_id, preacher_id);
 ALTER TABLE ONLY revoked_refresh_token
     ADD CONSTRAINT "PK_revoked_refresh_token" PRIMARY KEY (id);
 ALTER TABLE ONLY invidious_instance
@@ -275,8 +288,9 @@ ALTER TABLE ONLY preachers
 -- ---------------------------------------------------------------------------
 -- Unique constraints
 -- ---------------------------------------------------------------------------
--- No UNIQUE on preachers.name (namesakes are allowed); sermon_preacher pair
--- uniqueness is enforced by its composite PRIMARY KEY above (migration 021).
+-- No UNIQUE on preachers.name (namesakes are allowed); sermon_preacher and
+-- playlist_preacher pair uniqueness is enforced by their composite PRIMARY KEYs
+-- above (migrations 021 and 022).
 ALTER TABLE ONLY "user"
     ADD CONSTRAINT "UQ_e12875dfb3b1d92d7d7c5377e22" UNIQUE (email);
 ALTER TABLE ONLY "user"
@@ -305,6 +319,8 @@ CREATE INDEX "IDX_39bacf40bb28fa91cdf8c3e1ea" ON section_playlists_playlist USIN
 CREATE INDEX "IDX_7e60b48429a43494fcd98f0a70" ON section_playlists_playlist USING btree ("sectionId");
 -- Reverse FK lookup on sermon_preacher (preacher_id; sermon_id is covered by the composite PK) — mirrors migration 021.
 CREATE INDEX idx_sermon_preacher_preacher_id ON sermon_preacher USING btree (preacher_id);
+-- Reverse FK lookup on playlist_preacher (preacher_id; playlist_id is covered by the composite PK) — mirrors migration 022.
+CREATE INDEX idx_playlist_preacher_preacher_id ON playlist_preacher USING btree (preacher_id);
 -- Global section ordering (reorder + list endpoints) — mirrors migration 001.
 CREATE INDEX idx_section_position ON section USING btree (position);
 -- GIN index for full-text search (search_vector @@ tsquery) — mirrors migration 005.
@@ -338,6 +354,10 @@ ALTER TABLE ONLY sermon_preacher
     ADD CONSTRAINT "FK_sermon_preacher_sermon" FOREIGN KEY (sermon_id) REFERENCES sermon(id) ON DELETE CASCADE;
 ALTER TABLE ONLY sermon_preacher
     ADD CONSTRAINT "FK_sermon_preacher_preacher" FOREIGN KEY (preacher_id) REFERENCES preachers(id) ON DELETE CASCADE;
+ALTER TABLE ONLY playlist_preacher
+    ADD CONSTRAINT "FK_playlist_preacher_playlist" FOREIGN KEY (playlist_id) REFERENCES playlist(id) ON DELETE CASCADE;
+ALTER TABLE ONLY playlist_preacher
+    ADD CONSTRAINT "FK_playlist_preacher_preacher" FOREIGN KEY (preacher_id) REFERENCES preachers(id) ON DELETE CASCADE;
 ALTER TABLE ONLY revoked_refresh_token
     ADD CONSTRAINT "FK_revoked_refresh_token_user" FOREIGN KEY (user_id) REFERENCES "user"(id) ON DELETE CASCADE;
 ALTER TABLE ONLY feature_flag_override
