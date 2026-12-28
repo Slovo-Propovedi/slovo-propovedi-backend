@@ -5,6 +5,7 @@ import {
   PlaylistControllerFindAllResponse,
 } from 'src/generated';
 import { PlaylistService } from './playlist.service';
+import { PlaylistAggregatesService } from './playlist-aggregates.service';
 import { PlaylistEntity } from './entities/playlist.entity';
 import { PlaylistSermonJoinEntity } from './entities/playlist-sermon-join.entity';
 import { SectionEntity } from 'src/section/entities/section.entity';
@@ -160,6 +161,10 @@ describe('PlaylistService serializer compatibility (generated schemas)', () => {
           useValue: {},
         },
         { provide: getDataSourceToken(), useValue: dataSource },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: { recalculatePlaylistAggregates: jest.fn() },
+        },
       ],
     }).compile();
 

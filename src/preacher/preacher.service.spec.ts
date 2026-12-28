@@ -5,11 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
+import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { CoversService } from 'src/covers/covers.service';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
 import { MinioService } from 'src/minio/minio.service';
 import { SermonService } from 'src/sermon/sermon.service';
+import { PlaylistAggregatesService } from 'src/playlist/playlist-aggregates.service';
 import { PreacherEntity } from './entities/preacher.entity';
 import { PreacherService } from './preacher.service';
 
@@ -55,6 +56,8 @@ describe('PreacherService', () => {
   let coversService: { assertExists: jest.Mock; remove: jest.Mock };
   let sermonService: { findAllByPreacher: jest.Mock };
   let minioService: { buildFileUrl: jest.Mock; removeObjectByName: jest.Mock };
+  let dataSource: { transaction: jest.Mock };
+  let playlistAggregatesService: { recalculatePlaylistAggregates: jest.Mock };
 
   const makeQueryBuilder = (result: [PreacherEntity[], number]) => {
     const queryBuilder = {
@@ -95,6 +98,10 @@ describe('PreacherService', () => {
       ),
       removeObjectByName: jest.fn(),
     };
+    dataSource = { transaction: jest.fn() };
+    playlistAggregatesService = {
+      recalculatePlaylistAggregates: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -106,6 +113,11 @@ describe('PreacherService', () => {
         { provide: CoversService, useValue: coversService },
         { provide: SermonService, useValue: sermonService },
         { provide: MinioService, useValue: minioService },
+        { provide: getDataSourceToken(), useValue: dataSource },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: playlistAggregatesService,
+        },
       ],
     }).compile();
 
@@ -532,14 +544,39 @@ describe('PreacherService', () => {
   });
 
   describe('remove', () => {
-    it('deletes the preacher row by id, returns success and leaves covers/files to FK and covers service', async () => {
+    it('recalculates affected playlists and deletes the preacher atomically in a SERIALIZABLE transaction', async () => {
       preacherRepository.findOne.mockResolvedValue(makePreacher());
-      preacherRepository.delete.mockResolvedValue({ affected: 1 });
+      const deleteMock = jest.fn().mockResolvedValue({ affected: 1 });
+      const manager = {
+        query: jest
+          .fn()
+          .mockResolvedValue([{ playlistId: 'pl-1' }, { playlistId: 'pl-2' }]),
+        getRepository: jest.fn().mockReturnValue({ delete: deleteMock }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (_isolation, callback) => callback(manager));
 
       const result = await service.remove(PREACHER_ID);
 
-      expect(preacherRepository.delete).toHaveBeenCalledWith(PREACHER_ID);
       expect(result).toEqual({ status: 'success' });
+      expect(dataSource.transaction).toHaveBeenCalledWith(
+        'SERIALIZABLE',
+        expect.any(Function),
+      );
+      expect(manager.query).toHaveBeenCalledTimes(1);
+      const [sql, params] = manager.query.mock.calls[0];
+      expect(sql).toContain('playlist_sermons_sermon');
+      expect(sql).toContain('sermon_preacher');
+      expect(params).toEqual([PREACHER_ID]);
+      expect(manager.getRepository).toHaveBeenCalledWith(PreacherEntity);
+      expect(deleteMock).toHaveBeenCalledWith(PREACHER_ID);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1', 'pl-2']);
       // FK ON DELETE CASCADE unlinks sermon_preacher and playlist_preacher in
       // PostgreSQL — the service must not delete the cover resource / its file.
       expect(coversService.remove).not.toHaveBeenCalled();
@@ -547,18 +584,48 @@ describe('PreacherService', () => {
       expect(minioService.removeObjectByName).not.toHaveBeenCalled();
     });
 
-    it('throws NotFoundException and does not call delete when preacher is missing', async () => {
+    it('deletes the preacher without recalculating when no playlist contains its sermons', async () => {
+      preacherRepository.findOne.mockResolvedValue(makePreacher());
+      const deleteMock = jest.fn().mockResolvedValue({ affected: 1 });
+      const manager = {
+        query: jest.fn().mockResolvedValue([]),
+        getRepository: jest.fn().mockReturnValue({ delete: deleteMock }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (_isolation, callback) => callback(manager));
+
+      await expect(service.remove(PREACHER_ID)).resolves.toEqual({
+        status: 'success',
+      });
+
+      expect(deleteMock).toHaveBeenCalledWith(PREACHER_ID);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException, does not open a transaction and does not delete when preacher is missing', async () => {
       preacherRepository.findOne.mockResolvedValue(null);
 
       await expect(service.remove(PREACHER_ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+      expect(dataSource.transaction).not.toHaveBeenCalled();
       expect(preacherRepository.delete).not.toHaveBeenCalled();
     });
 
     it('wraps unexpected database errors without leaking details', async () => {
       preacherRepository.findOne.mockResolvedValue(makePreacher());
-      preacherRepository.delete.mockRejectedValue(new Error('pg down'));
+      const manager = {
+        query: jest.fn().mockResolvedValue([]),
+        getRepository: jest.fn().mockReturnValue({
+          delete: jest.fn().mockRejectedValue(new Error('pg down')),
+        }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (_isolation, callback) => callback(manager));
 
       await expect(service.remove(PREACHER_ID)).rejects.toBeInstanceOf(
         InternalServerErrorException,
@@ -593,6 +660,11 @@ describe('PreacherService HttpException passthrough', () => {
         {
           provide: MinioService,
           useValue: { buildFileUrl: jest.fn(), removeObjectByName: jest.fn() },
+        },
+        { provide: getDataSourceToken(), useValue: { transaction: jest.fn() } },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: { recalculatePlaylistAggregates: jest.fn() },
         },
       ],
     }).compile();

@@ -3,6 +3,7 @@ import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { PlaylistController } from './playlist.controller';
 import { PlaylistService } from './playlist.service';
+import { PlaylistAggregatesService } from './playlist-aggregates.service';
 import { PlaylistEntity } from './entities/playlist.entity';
 import { PlaylistSermonJoinEntity } from './entities/playlist-sermon-join.entity';
 import { SectionEntity } from 'src/section/entities/section.entity';
@@ -55,6 +56,10 @@ describe('PlaylistController', () => {
         {
           provide: getDataSourceToken(),
           useValue: {},
+        },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: { recalculatePlaylistAggregates: jest.fn() },
         },
       ],
     }).compile();

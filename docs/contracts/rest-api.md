@@ -2,7 +2,7 @@
 
 > **Источник истины контракта — схемы валидации** (`src/generated/index.ts`, zod DTO). Эта страница описывает контракт и конвейер кодогенерации, но при расхождении между текстом и схемой решает **схема**. Актуальная версия спецификации в документации не поддерживается — см. `info.version` внешнего `openAPI.yaml` (репозиторий `slovo-propovedi-docs`); единичные исторические якоря помечены явно.
 
-Внешний контракт REST API платформы «Слово.Проповеди». **Подробный список эндпоинтов и типов — в сгенерированных файлах** (`src/generated/index.ts`); этот документ не дублирует их, а фиксирует **общую спецификацию**, **конвейер кодогенерации** и **карту реализации** эндпоинтов sermons/playlists/users в контроллерах.
+Внешний контракт REST API платформы «Слово.Проповеди». **Подробный список эндпоинтов и типов — в сгенерированных файлах** (`src/generated/index.ts`); этот документ не дублирует их, а фиксирует **общую спецификацию**, **конвейер кодогенерации** и **карту реализации** эндпоинтов sermons/playlists/sections/preachers/users в контроллерах.
 
 **Статус:** актуально
 **Слой:** contracts (внешний протокол)
@@ -71,7 +71,7 @@
 | `textFileUrl`, `audioUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://[^/]+/files/.+$`, nullable | URL собственного хранилища: любой https?://host, но путь начинается с `/files/` (bucket). Host **не** закреплён — переживает смену `MINIO_PUBLIC_URI` |
 | `youtubeUrl` | `format: uri`, `maxLength: 2048`, `pattern: ^https?://.+$`, nullable | Внешняя ссылка, без требования `/files/`; только http(s) — `z.url()` сам по себе пропускает `javascript:`/`data:` |
 | `urls[]` (invidious replace) | `maxItems: 100`, элемент `maxLength: 2048` | Список инстансов; каждый адрес — строка |
-| `playlistsIds`, `sermonsIds`, `sectionsIds`, `ids`, `sermonIds`, `playlistIds` | `maxItems: 1000` | Потолок массовых reorder/bulk-операций |
+| `playlistsIds`, `sermonsIds`, `sectionsIds`, `ids`, `sermonIds`, `playlistIds`, `preacherIds` | `maxItems: 1000` | Потолок массовых reorder/bulk-операций и replace-set связей |
 | `search` (sermons/playlists) | `minLength: 1`, `maxLength: 200` | Потолок входа в FTS/tsquery (дополнительно — кап 40 токенов в сервисе) |
 | `page` (sermons/playlists/users) | `minimum: 1`, `maximum: 100000` | OFFSET-пагинация: защита от гигантского `OFFSET` |
 | `limit`, `take` | максимум 100 | Уже существовало |
@@ -79,20 +79,20 @@
 
 Паттерн `audioUrl`/`textFileUrl` повторяет приёмку `MinioService.extractFileNameFromUrl`: путь обязан начинаться с сегмента `files` (bucket). Регэксп намеренно не фиксирует конкретный домен: сохранённые URL должны продолжать валидироваться после смены публичного адреса MinIO.
 
-## Карта реализации эндпоинтов (sermons + playlists + users + files + feature-flags)
+## Карта реализации эндпоинтов (sermons + playlists + sections + preachers + users + files + feature-flags)
 
-Ниже — эндпоинты, реализованные в контроллерах. **Чтения контента публичны** (без аутентификации — доступны и роли `user`, и анонимам): `findAll`/`findOne` у sermons/sections/playlists и файловая выдача по имени (`GET /files/:fileName`). **Write-эндпоинты** (`POST|PATCH|DELETE` контента), `GET /files` (инвентарь хранилища), orphans-роуты (`GET /files/orphans`, `POST /files/orphans/cleanup`) и `DELETE /files/:fileName` используют `AuthGuard` + `RolesGuard` (`src/auth/guard/roles.guard.ts`) с `@Roles(...)` — доступ только admin/moderator. **У users — все 6 эндпоинтов под `RolesGuard` (admin-only, нет публичных чтений).** **У feature-flags управление — admin-only, а `GET /feature-flags/me` — с опциональной аутентификацией (`OptionalAuthGuard`)**: валидный токен → эффективные флаги пользователя; без токена — глобальные состояния (`200`); невалидный/просроченный токен → `401` (клиент обновит токен и повторит запрос). Методы контроллера — из `src/sermon/sermon.controller.ts`, `src/playlist/playlist.controller.ts`, `src/section/section.controller.ts`, `src/users/users.controller.ts`, `src/invidious-instances/invidious-instances.controller.ts`, `src/feature-flags/feature-flags.controller.ts`, `src/app.controller.ts`; методы сервиса — см. модульные документы.
+Ниже — эндпоинты, реализованные в контроллерах. **Чтения контента публичны** (без аутентификации — доступны и роли `user`, и анонимам): `findAll`/`findOne` у sermons/sections/playlists/preachers (включая `GET /preachers/:id/sermons`) и файловая выдача по имени (`GET /files/:fileName`). **Write-эндпоинты** (`POST|PATCH|DELETE` контента), `GET /files` (инвентарь хранилища), orphans-роуты (`GET /files/orphans`, `POST /files/orphans/cleanup`) и `DELETE /files/:fileName` используют `AuthGuard` + `RolesGuard` (`src/auth/guard/roles.guard.ts`) с `@Roles(...)` — доступ только admin/moderator. **У users — все 6 эндпоинтов под `RolesGuard` (admin-only, нет публичных чтений).** **У feature-flags управление — admin-only, а `GET /feature-flags/me` — с опциональной аутентификацией (`OptionalAuthGuard`)**: валидный токен → эффективные флаги пользователя; без токена — глобальные состояния (`200`); невалидный/просроченный токен → `401` (клиент обновит токен и повторит запрос). Методы контроллера — из `src/sermon/sermon.controller.ts`, `src/playlist/playlist.controller.ts`, `src/section/section.controller.ts`, `src/preacher/preacher.controller.ts`, `src/users/users.controller.ts`, `src/invidious-instances/invidious-instances.controller.ts`, `src/feature-flags/feature-flags.controller.ts`, `src/app.controller.ts`; методы сервиса — см. модульные документы.
 
 ### Матрица доступа по ролям
 
-| Роль | Публичные чтения | Контент (sermons/sections/playlists + `POST|PATCH|DELETE`) | Файлы (`POST /files`, `GET /files`) | Covers (мутации) | Users (`/users*`) | Invidious (`/invidious-instances*`) | Feature flags (`/feature-flags*`) |
+| Роль | Публичные чтения | Контент (sermons/sections/playlists/preachers + `POST|PATCH|DELETE`) | Файлы (`POST /files`, `GET /files`) | Covers (мутации) | Users (`/users*`) | Invidious (`/invidious-instances*`) | Feature flags (`/feature-flags*`) |
 |------|------------------|--------------------------------------------------------------|--------------------------------------|-----------------|-------------------|-------------------------------------|------------------------------------|
 | `admin` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `moderator` | ✅ | ✅ | ✅ | ✅ | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
 | `user` | ✅ | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ❌ `403` | ✅ `/me`, ❌ `403` (управление) |
 | аноним | ✅ | ❌ `401` (guarded) | ❌ `401` | ❌ `401` | ❌ `401` | ❌ `401` | ✅ `/me` (глобальные состояния), ❌ `401` (управление) |
 
-**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /files/:fileName`, `GET /covers`, `GET /covers/by-file/:fileName`, `GET /covers/:id`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
+**Публичные маршруты** (без guard'ов): `GET /sermons`, `GET /sermons/distinct-values`, `GET /sermons/:id`, `GET /playlists`, `GET /playlists/:id`, `GET /section`, `GET /section/:id`, `GET /preachers`, `GET /preachers/:id`, `GET /preachers/:id/sermons`, `GET /files/:fileName`, `GET /covers`, `GET /covers/by-file/:fileName`, `GET /covers/:id`, `GET /health`, `POST /auth/login`, `POST /auth/refresh`. `GET /feature-flags/me` — с **опциональной** аутентификацией (`OptionalAuthGuard`: валидный токен → флаги пользователя; без токена → глобальные состояния; невалидный/просроченный токен → `401`). `GET /auth/profile`, `POST /auth/logout` — `AuthGuard` без `@Roles` (любой аутентифицированный).
 
 ### Sermons
 
@@ -133,6 +133,25 @@
 | `PATCH /section/:id/playlists/reorder` | `AuthGuard` + `RolesGuard` (admin, moderator) | `SectionController.reorderPlaylistsInSection` | `SectionService.reorderPlaylistsInSection(id, playlistIds)` |
 | `PATCH /section/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `SectionController.update` | `SectionService.update` |
 | `DELETE /section/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `SectionController.remove` | `SectionService.remove` |
+
+### Preachers
+
+| Эндпоинт | Guard | Метод контроллера | Метод сервиса |
+|----------|-------|-------------------|----------------|
+| `GET /preachers` | публичный | `PreacherController.findAll` | `PreacherService.findAll(search?)` |
+| `GET /preachers/:id` | публичный | `PreacherController.findOne` | `PreacherService.findOne` |
+| `GET /preachers/:id/sermons` | публичный | `PreacherController.findSermons` | `PreacherService.findSermons(id, query)` |
+| `POST /preachers` | `AuthGuard` + `RolesGuard` (admin, moderator) | `PreacherController.create` | `PreacherService.create` |
+| `PATCH /preachers/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `PreacherController.update` | `PreacherService.update` |
+| `DELETE /preachers/:id` | `AuthGuard` + `RolesGuard` (admin, moderator) | `PreacherController.remove` | `PreacherService.remove` |
+
+> ✅ Справочник проповедников: `{ id, name, avatar }` (`avatar = cover.fileUrl ?? null`), `name` ≤ 200. `GET /preachers` — публичный список с опциональным `search` (регистронезависимый literal ILIKE по `name`, порядок `name ASC, id ASC`), ответ `{ preachers, count }`. `GET /preachers/:id/sermons` — публичный пагинированный список проповедей проповедника (та же пагинация, что `GET /sermons`, с фиксированным фильтром по `preacherId`). `POST/PATCH/DELETE` — только `admin`/`moderator`; `coverId` nullable (`null` снимает аватар), `DELETE` не удаляет обложку/файл и не меняет `artist` у проповедей.
+
+> ✅ `preacherIds` в `POST/PATCH /sermons` — **replace-set** связей `sermon_preacher` (≤ 1000 элементов, строки без проверки uuid-формата — так в спеке; существование проверяет сервис → `404` `Some preachers not found`). Пустой массив снимает все связи, отсутствующий ключ связи не меняет; поле `artist` хук **не трогает**. Пересчёт агрегатов затронутых плейлистов выполняется в той же транзакции мутации. Подробности — [`../modules/sermon.md`](../modules/sermon.md).
+
+> ✅ Хранимые агрегаты плейлиста (миграция 022): колонка `playlist.duration_seconds` и join-таблица `playlist_preacher`. `duration_seconds` — сумма длительностей проповедей **all-or-nothing** (если у хоть одной проповеди `duration` NULL → агрегат `NULL`; плейлист без проповедей → `0`), `playlist_preacher` — distinct-набор проповедников плейлиста. Пересчёт (`PlaylistAggregatesService.recalculatePlaylistAggregates(manager, playlistIds)`) идёт **в транзакции мутации** вызывающего: sermon create/update (`duration`/`preacherIds`/`playlistsIds`)/remove, playlist create, playlist update с `sermonsIds`, preacher remove; reorder и изменение членства в разделах агрегаты не пересчитывают. Подробности — [`../modules/playlist.md`](../modules/playlist.md).
+
+> ✅ `GET /sermons/distinct-values` в поле `preachers` возвращает **весь каталог** `preachers` (не только привязанные к проповедям) в порядке `name ASC, id ASC` с проекцией `{ id, name, avatar }` — подсказки админ-формы с переходом к сущности.
 
 ### Files (`AppController`)
 

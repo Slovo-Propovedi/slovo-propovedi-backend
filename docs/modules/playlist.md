@@ -120,7 +120,7 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], playlist.search_vector
 
 ## `create` (SERIALIZABLE)
 
-- SERIALIZABLE-транзакция: сохраняет плейлист, затем — если `sermonsIds` задан — проверяет существование всех проповедей (`findByIds`), создаёт join-строки с позицией = индексу в массиве.
+- SERIALIZABLE-транзакция: сохраняет плейлист, затем — если `sermonsIds` задан — проверяет существование всех проповедей (`findByIds`), создаёт join-строки с позицией = индексу в массиве, после чего вызывает `PlaylistAggregatesService.recalculatePlaylistAggregates(manager, [saved.id])` в той же транзакции (новый плейлист без проповедей получает `duration_seconds = 0` и пустой `playlist_preacher`).
 - **`description: null` → `''`.** Схема `PlaylistControllerCreateBody` допускает `description: null`, но колонка `playlist.description` в БД — `NOT NULL` (см. [`../db.md`](../db.md), `sql/bootstrap.sql`), поэтому сервис приводит `null` к пустой строке на границе: `description: dto.description ?? ''`. Иначе INSERT с `NULL` падал бы HTTP 500 (нарушение not-null constraint).
 - Если `sectionsIds` задан — валидация в той же транзакции (зеркало `sermonsIds`-флоу): дубликаты → `400 Bad Request` (`Duplicate section IDs detected`), несуществующий раздел → `404 Not Found` (`Some sections not found`). Ошибка откатывает транзакцию — плейлист не сохраняется.
 - После коммита, если `sectionsIds` задан — прикрепление к разделам через `attachPlaylistToSections` (SERIALIZABLE, `max(position) + 1`); пустой/отсутствующий массив — no-op. Паттерн «attach после create-транзакции» зеркалит `SermonService.create` → `attachSermonToPlaylists` (хелпер сам открывает SERIALIZABLE-транзакцию, поэтому не вызывается внутри create-транзакции).
@@ -128,22 +128,28 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], playlist.search_vector
 
 ## `update` и `replacePlaylistSermons`
 
-- `update` обновляет только заданные поля (`title`/`description`/`artwork`), затем:
-  - если `sermonsIds` задан → `replacePlaylistSermons(id, sermonsIds)` (bulk-replace состава);
-  - если `sectionsIds` задан → `syncPlaylistSectionMembership(playlist, sectionsIds)`.
+- `update` обновляет только заданные поля (`title`/`description`/`artwork`/`coverId`), затем:
+  - если `sermonsIds` задан → `replacePlaylistSermons(id, sermonsIds)` (bulk-replace состава; пересчитывает агрегаты этого плейлиста в транзакции замены);
+  - если `sectionsIds` задан → `syncPlaylistSectionMembership(playlist, sectionsIds)` (состав проповедей не меняет → пересчёт агрегатов не нужен).
+- Если `sermonsIds` **не** задан (меняются только `title`/`description`/`artwork`/`coverId`) — пересчёт агрегатов не выполняется: длительность и наборы проповедников от этих полей не зависят.
 - Если `description` задан и равен `null` — то же приведение, что в `create`: `playlist.description = dto.description ?? ''` (UPDATE с `NULL` нарушил бы `NOT NULL` так же, как INSERT).
 
-`replacePlaylistSermons` — **delete + reinsert в одной транзакции**, чтобы сбой вставки не оставил плейлист без проповедей:
+`replacePlaylistSermons` — **delete + reinsert + пересчёт агрегатов в одной SERIALIZABLE-транзакции**, чтобы сбой вставки не оставил плейлист без проповедей, а агрегаты зафиксировались атомарно с новым составом (включая пустой `sermonsIds` — пересчёт ставит `duration_seconds = 0` и очищает `playlist_preacher`):
 
 ```ts
-await this.dataSource.transaction(async (manager) => {
+await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
   const joinRepository = manager.getRepository(PlaylistSermonJoinEntity);
   await joinRepository.delete({ playlistId });
-  if (sermonIds.length === 0) return;
-  const joinRows = sermonIds.map((sermonId, index) =>
-    joinRepository.create({ playlistId, sermonId, position: index }),
+  if (sermonIds.length > 0) {
+    const joinRows = sermonIds.map((sermonId, index) =>
+      joinRepository.create({ playlistId, sermonId, position: index }),
+    );
+    await joinRepository.save(joinRows);
+  }
+  await this.playlistAggregatesService.recalculatePlaylistAggregates(
+    manager,
+    [playlistId],
   );
-  await joinRepository.save(joinRows);
 });
 ```
 
@@ -172,9 +178,11 @@ await joinRepository.createQueryBuilder()
 
 > ✅ `join.id` — uuid, генерируется БД, поэтому интерполяция в CASE безопасна.
 
+> ✅ `reorderSermonsInPlaylist` меняет только `position` join-строк — состав проповедей, длительность и наборы проповедников не меняются, поэтому пересчёт агрегатов (`PlaylistAggregatesService`) **не вызывается**.
+
 ## `syncPlaylistSectionMembership`
 
-Аналогична `syncSermonPlaylistMembership`: разница текущих `sectionJoins` и желаемого набора `sectionsIds` → удаление лишних, добавление недостающих через `attachPlaylistToSections` (SERIALIZABLE, `max(position) + 1`).
+Аналогична `syncSermonPlaylistMembership`: разница текущих `sectionJoins` и желаемого набора `sectionsIds` → удаление лишних, добавление недостающих через `attachPlaylistToSections` (SERIALIZABLE, `max(position) + 1`). Меняется только членство плейлиста в разделах (`section_playlists_playlist`), состав его проповедей не трогается → пересчёт агрегатов **не вызывается** (то же у `SectionService.update`/`reorderPlaylistsInSection`).
 
 ## `PlaylistAggregatesService` — хранимые агрегаты плейлиста
 
@@ -191,12 +199,19 @@ recalculatePlaylistAggregates(manager: EntityManager, playlistIds: string[]): Pr
   1. `duration_seconds` — **all-or-nothing**: `CASE WHEN COUNT(*) = COUNT(s.duration) THEN COALESCE(SUM(s.duration), 0) ELSE NULL END` по `playlist_sermons_sermon ps JOIN sermon s` — если у хоть одной проповеди длительность неизвестна, агрегат `NULL`, а не частичная сумма;
   2. плейлисты **без проповедей** → `duration_seconds = 0` (`NOT EXISTS` по `playlist_sermons_sermon`, `IS DISTINCT FROM 0` — не переписываем уже нулевые);
   3. `playlist_preacher` — replace-set: `DELETE FROM playlist_preacher WHERE playlist_id = ANY($1)`, затем `INSERT ... SELECT DISTINCT ps."playlistId", sp.preacher_id FROM playlist_sermons_sermon ps JOIN sermon_preacher sp`.
-- **Вызывающие (триггеры):** мутации проповеди в `SermonService` — `create` (плейлисты, куда добавили), `update` (union старых/новых плейлистов и плейлистов проповеди при смене `duration`/`preacherIds`), `remove` (плейлисты, содержавшие проповедь). Список триггеров дополнится мутациями состава плейлиста/раздела на следующем шаге #165.
+- **Вызывающие (триггеры пересчёта):**
+  - `SermonService.create` — плейлисты, куда добавили проповедь (в той же SERIALIZABLE-транзакции);
+  - `SermonService.update` — union старых/новых плейлистов при смене `playlistsIds` и плейлисты проповеди при смене `duration`/`preacherIds`;
+  - `SermonService.remove` — плейлисты, содержавшие удалённую проповедь;
+  - `PlaylistService.create` — `[newId]` после вставки join-строк (в SERIALIZABLE-транзакции create);
+  - `PlaylistService.update` — только когда передан `sermonsIds` (replace-set состава → `replacePlaylistSermons` пересчитывает `[playlistId]` в своей SERIALIZABLE-транзакции);
+  - `PreacherService.remove` — плейлисты, чьи проповеди были привязаны к удаляемому проповеднику (собираются до `delete` в той же SERIALIZABLE-транзакции).
+- **Не вызывают пересчёт:** `PlaylistService.reorderSermonsInPlaylist` (меняет только `position`), `PlaylistService.update` без `sermonsIds` (только `title`/`description`/`artwork`/`coverId`), `syncPlaylistSectionMembership` / `SectionService`-мутации (членство в разделах не меняет состав проповедей плейлиста), `PlaylistService.remove` (плейлист удаляется, `playlist_preacher` уходит каскадом).
 - Хранимых триггеров БД и отдельных таблиц агрегатов нет — только колонка `playlist.duration_seconds` и join-таблица `playlist_preacher`.
 
 ## `remove`
 
-`delete(id)` → `{ status: 'success' }`. Каскады по join-таблицам — на стороне БД.
+`delete(id)` → `{ status: 'success' }`. Каскады по join-таблицам — на стороне БД; пересчёт агрегатов не выполняется (удалённый плейлист и его `playlist_preacher` исчезают каскадом).
 
 ## DTO
 

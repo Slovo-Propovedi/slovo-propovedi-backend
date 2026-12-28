@@ -9,6 +9,7 @@ import { MinioModule } from 'src/minio/minio.module';
 import { CoversModule } from 'src/covers/covers.module';
 import { UsersModule } from 'src/users/users.module';
 import { SermonModule } from 'src/sermon/sermon.module';
+import { PlaylistAggregatesModule } from 'src/playlist/playlist-aggregates.module';
 
 @Module({
   imports: [
@@ -24,6 +25,8 @@ import { SermonModule } from 'src/sermon/sermon.module';
     UsersModule,
     // Preacher sermons endpoint delegates pagination to SermonService.
     SermonModule,
+    // Stored playlist aggregate recalculation on preacher removal.
+    PlaylistAggregatesModule,
   ],
   controllers: [PreacherController],
   providers: [PreacherService],

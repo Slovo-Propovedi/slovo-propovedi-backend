@@ -17,6 +17,7 @@ import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist
 import { SermonService } from 'src/sermon/sermon.service';
 import { CoversService } from 'src/covers/covers.service';
 import { MinioService } from 'src/minio/minio.service';
+import { PlaylistAggregatesService } from './playlist-aggregates.service';
 
 // Mirror of the service's canonical tsvector expression — asserting the exact
 // string guards the runtime behavior against accidental edits to
@@ -69,8 +70,12 @@ describe('PlaylistService', () => {
     create: jest.Mock;
     save: jest.Mock;
     findOne: jest.Mock;
+    delete: jest.Mock;
   };
   let dataSource: { transaction: jest.Mock };
+  let sermonService: { findByIds: jest.Mock };
+  let sectionPlaylistJoinRepository: { find: jest.Mock; delete: jest.Mock };
+  let playlistAggregatesService: { recalculatePlaylistAggregates: jest.Mock };
 
   beforeEach(async () => {
     playlistRepository = {
@@ -80,15 +85,24 @@ describe('PlaylistService', () => {
       create: jest.fn(),
       save: jest.fn(),
       findOne: jest.fn(),
+      delete: jest.fn(),
     };
     dataSource = { transaction: jest.fn() };
+    sermonService = { findByIds: jest.fn() };
+    sectionPlaylistJoinRepository = {
+      find: jest.fn().mockResolvedValue([]),
+      delete: jest.fn(),
+    };
+    playlistAggregatesService = {
+      recalculatePlaylistAggregates: jest.fn().mockResolvedValue(undefined),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PlaylistService,
         {
           provide: SermonService,
-          useValue: {},
+          useValue: sermonService,
         },
         { provide: CoversService, useValue: { assertExists: jest.fn() } },
         {
@@ -108,7 +122,7 @@ describe('PlaylistService', () => {
         },
         {
           provide: getRepositoryToken(SectionPlaylistJoinEntity),
-          useValue: {},
+          useValue: sectionPlaylistJoinRepository,
         },
         {
           provide: getRepositoryToken(PlaylistSermonJoinEntity),
@@ -117,6 +131,10 @@ describe('PlaylistService', () => {
         {
           provide: getDataSourceToken(),
           useValue: dataSource,
+        },
+        {
+          provide: PlaylistAggregatesService,
+          useValue: playlistAggregatesService,
         },
       ],
     }).compile();
@@ -781,6 +799,185 @@ describe('PlaylistService', () => {
       expect(playlistRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ description: 'Новое' }),
       );
+    });
+  });
+
+  describe('aggregate recalculation hooks', () => {
+    const makePlaylistRow = () => ({
+      id: 'pl-1',
+      title: 'Тест',
+      description: '',
+      artwork: '',
+      sermonJoins: [],
+      sectionJoins: [],
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    });
+
+    it('recalculates the new playlist aggregates once inside the create transaction', async () => {
+      const manager = {
+        getRepository: jest.fn().mockImplementation((entity) => {
+          if (entity === PlaylistEntity) {
+            return {
+              create: jest
+                .fn()
+                .mockImplementation((dto) => ({ id: 'pl-new', ...dto })),
+              save: jest.fn().mockResolvedValue({ id: 'pl-new' }),
+            };
+          }
+          if (entity === PlaylistSermonJoinEntity) {
+            return { create: jest.fn(), save: jest.fn() };
+          }
+          throw new Error(`unexpected entity ${entity}`);
+        }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (_isolation, callback) => callback(manager));
+      playlistRepository.findOne = jest.fn().mockResolvedValue({
+        ...makePlaylistRow(),
+        id: 'pl-new',
+      });
+
+      await service.create({
+        title: 'Тест',
+        description: '',
+        artwork: '',
+      } as never);
+
+      expect(dataSource.transaction).toHaveBeenCalledWith(
+        'SERIALIZABLE',
+        expect.any(Function),
+      );
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-new']);
+    });
+
+    it('recalculates the playlist aggregates in the replace transaction when update replaces sermonsIds', async () => {
+      const manager = {
+        getRepository: jest.fn().mockImplementation((entity) => {
+          if (entity === PlaylistSermonJoinEntity) {
+            return {
+              delete: jest.fn(),
+              create: jest.fn().mockImplementation((dto) => dto),
+              save: jest.fn(),
+            };
+          }
+          throw new Error(`unexpected entity ${entity}`);
+        }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (_isolation, callback) => callback(manager));
+      playlistRepository.findOne = jest
+        .fn()
+        .mockResolvedValue(makePlaylistRow());
+      playlistRepository.save = jest
+        .fn()
+        .mockImplementation(async (playlist) => playlist);
+      sermonService.findByIds.mockResolvedValue([{ id: 's-1' }]);
+
+      await service.update('pl-1', { sermonsIds: ['s-1'] } as never);
+
+      expect(dataSource.transaction).toHaveBeenCalledWith(
+        'SERIALIZABLE',
+        expect.any(Function),
+      );
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).toHaveBeenCalledWith(manager, ['pl-1']);
+    });
+
+    it('does not recalculate aggregates when update changes only title/description', async () => {
+      playlistRepository.findOne = jest
+        .fn()
+        .mockResolvedValue(makePlaylistRow());
+      playlistRepository.save = jest
+        .fn()
+        .mockImplementation(async (playlist) => playlist);
+
+      await service.update('pl-1', { title: 'Новое' } as never);
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not recalculate aggregates when update only syncs section membership', async () => {
+      playlistRepository.findOne = jest
+        .fn()
+        .mockResolvedValue(makePlaylistRow());
+      playlistRepository.save = jest
+        .fn()
+        .mockImplementation(async (playlist) => playlist);
+
+      await service.update('pl-1', { sectionsIds: [] } as never);
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not recalculate aggregates when reordering sermons', async () => {
+      const joinRepository = {
+        count: jest.fn().mockResolvedValue(1),
+        find: jest.fn().mockResolvedValue([
+          {
+            id: 'join-1',
+            playlistId: 'pl-1',
+            sermonId: 's-1',
+            position: 0,
+          },
+        ]),
+        createQueryBuilder: jest.fn(),
+      };
+      const queryBuilder = {
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue(undefined),
+      };
+      joinRepository.createQueryBuilder.mockReturnValue(queryBuilder);
+      const manager = {
+        getRepository: jest.fn().mockImplementation((entity) => {
+          if (entity === PlaylistEntity) {
+            return { findOne: jest.fn().mockResolvedValue({ id: 'pl-1' }) };
+          }
+          if (entity === PlaylistSermonJoinEntity) {
+            return joinRepository;
+          }
+          throw new Error(`unexpected entity ${entity}`);
+        }),
+      };
+      dataSource.transaction = jest
+        .fn()
+        .mockImplementation(async (callback) => callback(manager));
+
+      await expect(
+        service.reorderSermonsInPlaylist('pl-1', ['s-1']),
+      ).resolves.toEqual({ status: 'success' });
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('does not recalculate aggregates when deleting a playlist', async () => {
+      playlistRepository.delete = jest.fn().mockResolvedValue({ affected: 1 });
+
+      await expect(service.remove('pl-1')).resolves.toEqual({
+        status: 'success',
+      });
+
+      expect(
+        playlistAggregatesService.recalculatePlaylistAggregates,
+      ).not.toHaveBeenCalled();
     });
   });
 });

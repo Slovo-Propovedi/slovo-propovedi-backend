@@ -63,8 +63,8 @@
 ## Сервис (`section.service.ts`)
 
 - `createSectionItem` — **SERIALIZABLE**: `max(position)` + `(max ?? -1) + 1` (защита от конкурентных дублей глобальных позиций).
-- `findAllSectionItems` / `findOneSectionItem` — тянет `SECTION_RELATIONS` (до вложенных плейлистов → проповедей, включая `preacherJoins.preacher.cover`) и нормализует в `NormalizedSection` / `NormalizedSectionPlaylist`, сортируя по `position` и проповедников по `name` на уровне БД (`SECTION_ORDER`). `durationSeconds` и `preachers` вложенного плейлиста читаются из хранимых полей/связей (миграция 022) через `distinctPreachers`; пересчёт агрегатов при мутациях — следующий шаг #165.
-- `update` — только заданные поля + `replaceSectionPlaylists(id, playlistsIds)` (delete + reinsert в транзакции, если `playlistsIds` задан).
+- `findAllSectionItems` / `findOneSectionItem` — тянет `SECTION_RELATIONS` (до вложенных плейлистов → проповедей, включая `preacherJoins.preacher.cover`) и нормализует в `NormalizedSection` / `NormalizedSectionPlaylist`, сортируя по `position` и проповедников по `name` на уровне БД (`SECTION_ORDER`). `durationSeconds` и `preachers` вложенного плейлиста читаются из хранимых полей/связей (миграция 022) через `distinctPreachers`.
+- `update` — только заданные поля + `replaceSectionPlaylists(id, playlistsIds)` (delete + reinsert в транзакции, если `playlistsIds` задан). Мутации разделов и членства плейлистов в разделах (`syncPlaylistSectionMembership`, `replaceSectionPlaylists`, `reorderPlaylistsInSection`, `reorderSections`) не меняют состав проповедей плейлиста, поэтому пересчёт агрегатов плейлиста (`PlaylistAggregatesService`) **не вызывается**; агрегаты обновляются только при мутациях проповедей/состава плейлиста/проповедников (см. [`playlist.md`](./playlist.md)).
 - `remove` — `delete(id)` → `{ status: 'success' }`.
 - `findByIds(ids)` — bulk-выборка.
 

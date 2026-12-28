@@ -31,6 +31,7 @@ import {
 } from 'src/covers/cover.mapper';
 import { distinctPreachers } from 'src/preacher/preacher.mapper';
 import { MinioService } from 'src/minio/minio.service';
+import { PlaylistAggregatesService } from './playlist-aggregates.service';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
 // below encodes the same nested relation graph. `cover` is a single-valued
@@ -136,6 +137,7 @@ export class PlaylistService {
     private sectionRepository: Repository<SectionEntity>,
     @InjectRepository(SectionPlaylistJoinEntity)
     private sectionPlaylistJoinRepository: Repository<SectionPlaylistJoinEntity>,
+    private readonly playlistAggregatesService: PlaylistAggregatesService,
     @InjectDataSource()
     private dataSource: DataSource,
   ) {}
@@ -185,6 +187,13 @@ export class PlaylistService {
             );
             await playlistSermonJoinRepository.save(joinRows);
           }
+
+          // Recalculate the stored aggregates inside the same transaction so
+          // the new playlist's duration/preachers are atomic with its members.
+          await this.playlistAggregatesService.recalculatePlaylistAggregates(
+            manager,
+            [saved.id],
+          );
 
           // Mirror of the sermonsIds flow: validation lives inside the
           // transaction, so a throw aborts it and no playlist is persisted.
@@ -672,24 +681,28 @@ export class PlaylistService {
       }
     }
 
-    // Delete + insert run in one transaction so a failed insert cannot leave
-    // the playlist with zero sermons.
-    await this.dataSource.transaction(async (manager) => {
+    // Delete + insert + aggregate recalc run in one SERIALIZABLE transaction
+    // so a failed insert cannot leave the playlist with zero sermons and the
+    // stored aggregates commit atomically with the new membership.
+    await this.dataSource.transaction('SERIALIZABLE', async (manager) => {
       const joinRepository = manager.getRepository(PlaylistSermonJoinEntity);
       await joinRepository.delete({ playlistId });
 
-      if (sermonIds.length === 0) {
-        return;
+      if (sermonIds.length > 0) {
+        const joinRows = sermonIds.map((sermonId, index) =>
+          joinRepository.create({
+            playlistId,
+            sermonId,
+            position: index,
+          }),
+        );
+        await joinRepository.save(joinRows);
       }
 
-      const joinRows = sermonIds.map((sermonId, index) =>
-        joinRepository.create({
-          playlistId,
-          sermonId,
-          position: index,
-        }),
+      await this.playlistAggregatesService.recalculatePlaylistAggregates(
+        manager,
+        [playlistId],
       );
-      await joinRepository.save(joinRows);
     });
   }
 
