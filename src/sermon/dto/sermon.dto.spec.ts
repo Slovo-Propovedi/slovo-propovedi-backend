@@ -96,6 +96,42 @@ describe('Sermon DTO input bounds', () => {
   });
 });
 
+describe.each([
+  ['CreateSermonDto', CreateSermonDto],
+  ['UpdateSermonDto', UpdateSermonDto],
+] as const)('Sermon DTO preacherIds (%s)', (_name, dto) => {
+  it('accepts a valid uuid preacher id', () => {
+    const result = dto.schema.safeParse({
+      ...baseBody,
+      playlistsIds: [],
+      preacherIds: ['01a2bc74-1d8c-7625-8410-7973fede90b1'],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects a non-uuid preacher id', () => {
+    const result = dto.schema.safeParse({
+      ...baseBody,
+      playlistsIds: [],
+      preacherIds: ['not-a-uuid'],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects more than 1000 uuid preacher ids', () => {
+    const preacherIds = Array.from(
+      { length: 1001 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    const result = dto.schema.safeParse({
+      ...baseBody,
+      playlistsIds: [],
+      preacherIds,
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
 describe('Sermon DTO chapter-range rule', () => {
   describe('CreateSermonDto', () => {
     it('rejects a chapter range paired with a single verse', () => {

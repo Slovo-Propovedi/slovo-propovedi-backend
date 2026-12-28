@@ -39,7 +39,7 @@
 
 ### При изменении спецификации
 
-При изменении спецификации схемы регенерируются в этом репозитории (`npm run gen:schemas`); фронтенд-SDK регенерируется отдельно в своём репозитории (`slovo-propovedi-admin`). Сгенерированные файлы коммитятся вместе с кодом.
+При изменении спецификации схемы регенерируются в этом репозитории (`npm run gen:schemas`); фронтенд-SDK регенерируется отдельно в своём репозитории (`slovo-propovedi-admin`). Сгенерированные файлы коммитятся вместе с кодом. Версию `openAPI.yaml` (`info.version`) меняет только релизный процесс `bump-version` пользователя — при правках спецификации `version` не трогать.
 
 > ⚠️ **Порядок выката при удалении эндпоинтов.** Если из спецификации удалён маршрут, SDK админки (`slovo-propovedi-admin`) может продолжать его вызывать. Сначала регенерируется и обновляется фронтенд, затем деплоится backend-релиз — иначе UI получит `404`.
 
@@ -147,7 +147,7 @@
 
 > ✅ Справочник проповедников: `{ id, name, avatar }` (`avatar = cover.fileUrl ?? null`), `name` ≤ 200. `GET /preachers` — публичный список с опциональным `search` (регистронезависимый literal ILIKE по `name`, порядок `name ASC, id ASC`), ответ `{ preachers, count }`. `GET /preachers/:id/sermons` — публичный пагинированный список проповедей проповедника (та же пагинация, что `GET /sermons`, с фиксированным фильтром по `preacherId`). `POST/PATCH/DELETE` — только `admin`/`moderator`; `coverId` nullable (`null` снимает аватар), `DELETE` не удаляет обложку/файл и не меняет `artist` у проповедей.
 
-> ✅ `preacherIds` в `POST/PATCH /sermons` — **replace-set** связей `sermon_preacher` (≤ 1000 элементов, строки без проверки uuid-формата — так в спеке; существование проверяет сервис → `404` `Some preachers not found`). Пустой массив снимает все связи, отсутствующий ключ связи не меняет; поле `artist` хук **не трогает**. Пересчёт агрегатов затронутых плейлистов выполняется в той же транзакции мутации. Подробности — [`../modules/sermon.md`](../modules/sermon.md).
+> ✅ `preacherIds` в `POST/PATCH /sermons` — **replace-set** связей `sermon_preacher` (≤ 1000 элементов, uuid-строки — `format: uuid` в спеке 0.27.1; существование проверяет сервис → `404` `Some preachers not found`). Пустой массив снимает все связи, отсутствующий ключ связи не меняет; поле `artist` хук **не трогает**. Пересчёт агрегатов затронутых плейлистов выполняется в той же транзакции мутации. Подробности — [`../modules/sermon.md`](../modules/sermon.md).
 
 > ✅ Хранимые агрегаты плейлиста (миграция 022): колонка `playlist.duration_seconds` и join-таблица `playlist_preacher`. `duration_seconds` — сумма длительностей проповедей **all-or-nothing** (если у хоть одной проповеди `duration` NULL → агрегат `NULL`; плейлист без проповедей → `0`), `playlist_preacher` — distinct-набор проповедников плейлиста. Пересчёт (`PlaylistAggregatesService.recalculatePlaylistAggregates(manager, playlistIds)`) идёт **в транзакции мутации** вызывающего: sermon create/update (`duration`/`preacherIds`/`playlistsIds`)/remove, playlist create, playlist update с `sermonsIds`, preacher remove; reorder и изменение членства в разделах агрегаты не пересчитывают. Подробности — [`../modules/playlist.md`](../modules/playlist.md).
 

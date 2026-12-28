@@ -5,7 +5,7 @@
  * REST API сервиса «Слово.Проповеди».
  * Позволяет управлять проповедями, плейлистами, разделами, загружать файлы и работать с пользователями.
  *
- * OpenAPI spec version: 0.27.0
+ * OpenAPI spec version: 0.27.1
  */
 import * as zod from 'zod';
 
@@ -4431,7 +4431,7 @@ export const SermonControllerCreateBody = zod.strictObject({
     .max(sermonControllerCreateBodyPlaylistsIdsMax)
     .optional(),
   preacherIds: zod
-    .array(zod.string())
+    .array(zod.uuid())
     .max(sermonControllerCreateBodyPreacherIdsMax)
     .optional()
     .describe(
@@ -7095,7 +7095,7 @@ export const SermonControllerUpdateBody = zod.strictObject({
     .array(zod.string())
     .max(sermonControllerUpdateBodyPlaylistsIdsMax),
   preacherIds: zod
-    .array(zod.string())
+    .array(zod.uuid())
     .max(sermonControllerUpdateBodyPreacherIdsMax)
     .optional()
     .describe(
