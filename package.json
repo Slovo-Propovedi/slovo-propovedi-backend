@@ -23,6 +23,7 @@
     "backfill-created-at": "node --env-file-if-exists=.env scripts/backfill-created-at.mjs",
     "backfill-covers": "node --env-file-if-exists=.env dist/scripts/backfill-covers.js",
     "backfill-sermon-durations": "node --env-file-if-exists=.env scripts/backfill-sermon-durations.mjs",
+    "backfill-preachers": "node --env-file-if-exists=.env scripts/backfill-preachers.mjs",
     "bump-version": "node scripts/bump-version.mjs",
     "prepare": "husky"
   },

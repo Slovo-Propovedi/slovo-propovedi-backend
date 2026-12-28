@@ -421,7 +421,7 @@ psql -h <host> -U <user> -d <db> -f sql/migrations/015_rekey_uuid_v7.sql
 
 > ⚠️ **После миграции 020 нужен бэкфилл длительностей**, иначе `duration` остаётся `null` у всех старых проповедей: `npm run backfill-sermon-durations` (dry-run по умолчанию), сверьте план и повторите с `--apply` (см. [`scripts.md`](./scripts.md) → «Скрипт бэкфилла длительностей»).
 
-> ⚠️ **После миграций 021/022 и деплоя тега нужен бэкфилл проповедников с пересчётом агрегатов**, иначе связи `sermon_preacher`/`playlist_preacher` у существующих строк остаются пустыми, а `playlist.duration_seconds` — `null`: `npm run backfill-preachers` (dry-run по умолчанию), сверьте план и повторите с `--apply`. Сами миграции 021 и 022 должны быть применены **до деплоя тега**.
+> ⚠️ **После миграций 021/022 и деплоя тега нужен бэкфилл проповедников с пересчётом агрегатов**, иначе связи `sermon_preacher`/`playlist_preacher` у существующих строк остаются пустыми, а `playlist.duration_seconds` — `null`: `npm run backfill-preachers` (dry-run по умолчанию), сверьте план и повторите с `--apply --recalc-aggregates`. Сами миграции 021 и 022 должны быть применены **до деплоя тега**.
 
 > ⚠️ **Миграция 014 требует PostgreSQL 18+.** На кластере старше 18 она останавливается на precheck с явной ошибкой и ничего не меняет — это осознанный fail-fast, а не fallback на `uuid_generate_v4()`. Сначала обновите PostgreSQL, затем примените 014. Fresh-bootstrap (`sql/bootstrap.sql`) также требует PostgreSQL 18+.
 

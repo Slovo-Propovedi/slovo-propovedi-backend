@@ -165,6 +165,38 @@ node --env-file-if-exists=.env scripts/backfill-sermon-durations.mjs --help
 
 Кратковременные сбои MinIO (429 rate limit, 5xx, сетевые ошибки) повторяются до 5 раз с экспоненциальной задержкой 1/2/4/8/15 с плюс случайный джиттер до 250 мс; постоянные ошибки (404, AccessDenied, битый файл) завершают строку сразу. Исчерпание повторов или ошибка одной строки не прерывает прогон: строка попадает в список ошибок итога, а скрипт переходит к следующей. Между строками выдерживается пауза 250 мс, чтобы длинный бэкфилл не упирался в rate limiter MinIO. Переменные окружения — те же, что у приложения и `backfill-created-at`. Запускать после применения миграции 020.
 
+## Скрипт бэкфилла проповедников — `scripts/backfill-preachers.mjs`
+
+Наполняет справочник `preachers` и связи `sermon_preacher` из `sermon.artist` после миграции [`021_create_preachers.sql`](../sql/migrations/021_create_preachers.sql) и опционально пересчитывает хранимые агрегаты плейлистов (`playlist.duration_seconds`, `playlist_preacher`) после миграции [`022_playlist_aggregates.sql`](../sql/migrations/022_playlist_aggregates.sql). **По умолчанию — dry-run**: печатает план и ничего не пишет.
+
+Запуск:
+
+```bash
+npm run backfill-preachers                               # dry-run: план без записи
+npm run backfill-preachers -- --apply                   # создать проповедников и связи
+npm run backfill-preachers -- --apply --recalc-aggregates # + пересчёт агрегатов плейлистов
+npm run backfill-preachers -- --recalc-aggregates       # dry-run с планом пересчёта агрегатов
+node --env-file-if-exists=.env scripts/backfill-preachers.mjs --help
+```
+
+Флаги:
+
+| Флаг | Описание |
+|---|---|
+| `--apply` | записать проповедников и связи `sermon_preacher` в БД (без флага — только план) |
+| `--recalc-aggregates` | пересчитать `playlist.duration_seconds` и `playlist_preacher` для **всех** плейлистов; отдельный от `--apply`, комбинируется с ним (без `--apply` — dry-run-план счётчиков) |
+| `-h`, `--help` | справка (exit 0) |
+
+Поведение по фазам:
+
+- **a. Проповедники** — `DISTINCT artist` из `sermon` (непустой) → для каждого ищется `preachers.name = artist` (точное совпадение); если записи нет, создаётся `INSERT INTO preachers (name)` (id — `DEFAULT uuidv7()`). В dry-run печатается счётчик «создано» без записи.
+- **b. Связи** — каждая проповедь с непустым `artist` связывается с проповедником того же точного имени через `INSERT INTO sermon_preacher (sermon_id, preacher_id) ... ON CONFLICT DO NOTHING`. Счётчики итога: создано / уже были / проповедь без подходящего проповедника (`artist` не из каталога — после фазы a не случается, но код к этому устойчив).
+- **c. Агрегаты** (только с `--recalc-aggregates`) — пересчёт для всех плейлистов теми же set-based SQL, что в `PlaylistAggregatesService`, но через pg-клиент: `duration_seconds` — all-or-nothing (`COUNT(*) = COUNT(duration)` → сумма, иначе `NULL`; пустой плейлист → `0`), `playlist_preacher` — полная замена `DELETE` + `INSERT SELECT DISTINCT` по проповедям плейлистов через `playlist_sermons_sermon` × `sermon_preacher`. В dry-run показываются: всего плейлистов, сейчас `duration_seconds IS NULL`, сколько получат значения по расчёту.
+
+Скрипт идемпотентен: повторный прогон `--apply --recalc-aggregates` по существующим данным — no-op (`SELECT` по точному имени, `ON CONFLICT DO NOTHING`, `DELETE`+`INSERT` даёт тот же набор связей). Сравнение `artist` = `name` строгое (не `LIKE`/`ILIKE`), поэтому пробелы, подчёркивания, `%` и апострофы матчатся буквально; однофамильцы в `preachers` допускаются (`name` не UNIQUE) — связь выбирает первую запись по `id`. Все операции — локальный SQL без сети/ретраев. Переменные окружения только PostgreSQL-овые: `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (MinIO не нужен). Запись (`--apply`) выполняется одной транзакцией.
+
+Прод-порядок: применить миграции **021 и 022** → задеплоить тег с preacher-модулем → `npm run backfill-preachers -- --recalc-aggregates` (dry-run, сверить план) → `npm run backfill-preachers -- --apply --recalc-aggregates` → проверить `GET /playlists/{id}` (поле `durationSeconds`, `preachers`) и `GET /sections` (агрегаты плейлистов в разделах).
+
 ## Скрипт бэкфилла обложек — `src/scripts/backfill-covers.ts`
 
 Создаёт обложки (цвет нижней полосы, основной цвет, BlurHash 3×2) для уже
