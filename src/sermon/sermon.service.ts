@@ -43,19 +43,23 @@ import {
   resolveArtwork,
   toNullableCoverResponse,
 } from 'src/covers/cover.mapper';
+import { distinctPreachers } from 'src/preacher/preacher.mapper';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
 // below encodes the same nested relation graph. `cover` is a single-valued
 // ManyToOne on every level that embeds a cover in the response.
 const SERMON_RELATIONS = {
   cover: true,
+  preacherJoins: { preacher: { cover: true } },
   playlistJoins: {
     playlist: {
       cover: true,
+      preacherJoins: { preacher: { cover: true } },
       sectionJoins: { section: true },
       sermonJoins: {
         sermon: {
           cover: true,
+          preacherJoins: { preacher: { cover: true } },
           playlistJoins: { playlist: true },
         },
       },
@@ -64,14 +68,21 @@ const SERMON_RELATIONS = {
 };
 
 // DB-level ordering for the relation paths normalizePlaylistRelations exposes
-// — each playlist's section and sermon joins ordered by position, so no
-// in-memory re-sorting is needed.
+// — preachers ordered by name/id, each playlist's section and sermon joins
+// ordered by position, so no in-memory re-sorting is needed.
 const SERMON_RELATION_ORDER = {
+  preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } },
   playlistJoins: {
     position: 'ASC',
     playlist: {
+      preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } },
       sectionJoins: { position: 'ASC' },
-      sermonJoins: { position: 'ASC' },
+      sermonJoins: {
+        position: 'ASC',
+        sermon: {
+          preacherJoins: { preacher: { name: 'ASC', id: 'ASC' } },
+        },
+      },
     },
   },
 } as const;
@@ -221,6 +232,13 @@ const decodeDateCursor = (
   return { createdAt, id };
 };
 export { encodeDateCursor, decodeDateCursor };
+
+export interface SermonsByPreacherQuery {
+  take?: number;
+  cursor?: string;
+  page?: number;
+  limit?: number;
+}
 
 @Injectable()
 export class SermonService {
@@ -503,6 +521,137 @@ export class SermonService {
     }
   }
 
+  async findAllByPreacher(
+    preacherId: string,
+    query: SermonsByPreacherQuery,
+  ): Promise<AllSermonsResponse> {
+    try {
+      if (query.take !== undefined) {
+        return await this.findPreacherSermonsKeyset(
+          preacherId,
+          query.take,
+          query.cursor,
+        );
+      }
+      return await this.findPreacherSermonsOffset(
+        preacherId,
+        query.page,
+        query.limit,
+      );
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw toInternalServerError(this.logger, 'findAllByPreacher', error);
+    }
+  }
+
+  // Offset page for a preacher: filters sermons through the composite-PK
+  // sermon_preacher join (one row per sermon for a single preacher; DISTINCT
+  // applied defensively), orders by the date keyset pair, pages the ids and
+  // hydrates the graph afterwards. count is the total number of matching
+  // sermons, and there is no cursor.
+  private async findPreacherSermonsOffset(
+    preacherId: string,
+    page: number | undefined,
+    limit: number | undefined,
+  ): Promise<AllSermonsResponse> {
+    const effectivePage = page ?? 1;
+    const effectiveLimit = limit ?? DEFAULT_PAGE_LIMIT;
+
+    const idQueryBuilder = this.sermonRepository
+      .createQueryBuilder('sermon')
+      .select('DISTINCT sermon.id', 'id')
+      .addSelect(`date_trunc('milliseconds', sermon.created_at)`, 'createdAt')
+      .innerJoin('sermon.preacherJoins', 'sermonPreacherJoin')
+      .where('sermonPreacherJoin.preacherId = :preacherId', { preacherId })
+      .orderBy(`date_trunc('milliseconds', sermon.created_at)`, 'DESC')
+      .addOrderBy('sermon.id', 'DESC')
+      .skip((effectivePage - 1) * effectiveLimit)
+      .take(effectiveLimit);
+    const idRows = await idQueryBuilder.getRawMany<{ id: string }>();
+    const pageIds = idRows.map((row) => row.id);
+
+    const count = await this.countSermonsByPreacher(preacherId);
+
+    const sermons = pageIds.length
+      ? await this.sermonRepository.find({
+          relations: { cover: true },
+          where: { id: In(pageIds) },
+        })
+      : [];
+    const sermonsById = new Map(sermons.map((sermon) => [sermon.id, sermon]));
+    const orderedSermons = pageIds.map((id) => {
+      const sermon = sermonsById.get(id);
+      if (!sermon) {
+        throw new Error(`Sermon "${id}" missing from hydration query`);
+      }
+      return sermon;
+    });
+
+    const graph = await this.assembleSermonGraph(orderedSermons);
+    return {
+      sermons: graph.map((s) => this.normalizeSermonRelations(s)),
+      count,
+      nextCursor: null,
+    };
+  }
+
+  // Cheap total for the preacher offset response — COUNT over the same
+  // preacher join filter (a single preacher matches each sermon at most once,
+  // so it equals COUNT(DISTINCT sermon.id)).
+  private async countSermonsByPreacher(preacherId: string): Promise<number> {
+    const countQueryBuilder = this.sermonRepository
+      .createQueryBuilder('sermon')
+      .innerJoin('sermon.preacherJoins', 'sermonPreacherJoin')
+      .where('sermonPreacherJoin.preacherId = :preacherId', { preacherId });
+    return await countQueryBuilder.getCount();
+  }
+
+  // Keyset page for a preacher: same date-ordered (created_at, id) tuple and
+  // cursor as the sort=date findAll path, filtered by the preacher join.
+  private async findPreacherSermonsKeyset(
+    preacherId: string,
+    take: number,
+    cursor: string | undefined,
+  ): Promise<AllSermonsResponse> {
+    const pageQueryBuilder = this.sermonRepository.createQueryBuilder('sermon');
+    pageQueryBuilder.leftJoinAndSelect('sermon.cover', 'cover');
+    pageQueryBuilder.innerJoin('sermon.preacherJoins', 'sermonPreacherJoin');
+    pageQueryBuilder.where('sermonPreacherJoin.preacherId = :preacherId', {
+      preacherId,
+    });
+    pageQueryBuilder
+      .orderBy(`date_trunc('milliseconds', sermon.created_at)`, 'DESC')
+      .addOrderBy('sermon.id', 'DESC');
+
+    if (cursor) {
+      const { createdAt, id } = decodeDateCursor(cursor);
+      pageQueryBuilder.andWhere(
+        `(date_trunc('milliseconds', sermon.created_at), sermon.id) < (:createdAt::timestamptz, :id)`,
+        { createdAt, id },
+      );
+    }
+
+    pageQueryBuilder.limit(take + 1);
+    const rows = await pageQueryBuilder.getMany();
+    const hasMore = rows.length > take;
+    const sermons = hasMore ? rows.slice(0, take) : rows;
+
+    let nextCursor: string | null = null;
+    if (hasMore) {
+      const lastSermon = sermons[sermons.length - 1];
+      nextCursor = encodeDateCursor(lastSermon.createdAt, lastSermon.id);
+    }
+
+    const graph = await this.assembleSermonGraph(sermons);
+    return {
+      sermons: graph.map((s) => this.normalizeSermonRelations(s)),
+      count: null,
+      nextCursor,
+    };
+  }
+
   // ORDER BY expressions for the non-search sort keys. The direction is the
   // resolved default from the DTO (asc for the alphabetical sorts, desc for
   // date); the tiebreak is id so equal keys stay deterministic (direction-
@@ -667,7 +816,10 @@ export class SermonService {
     );
     const playlists = playlistIds.length
       ? await this.playlistRepository.find({
-          relations: { cover: true },
+          relations: {
+            cover: true,
+            preacherJoins: { preacher: { cover: true } },
+          },
           where: { id: In(playlistIds) },
         })
       : [];
@@ -687,6 +839,17 @@ export class SermonService {
     const deepSermonIds = this.uniqueIds(
       playlistSermonJoins.map((join) => join.sermonId),
     ).filter((id) => !pageSermonIdSet.has(id));
+    const allSermonIds = [...pageSermonIds, ...deepSermonIds];
+    const sermonsWithPreachers = allSermonIds.length
+      ? await this.sermonRepository.find({
+          relations: { preacherJoins: { preacher: { cover: true } } },
+          where: { id: In(allSermonIds) },
+        })
+      : [];
+    const preacherJoinsBySermonId = this.groupJoinsBy(
+      sermonsWithPreachers.flatMap((sermon) => sermon.preacherJoins ?? []),
+      'sermonId',
+    );
     const deepSermons = deepSermonIds.length
       ? await this.sermonRepository.find({
           relations: { cover: true },
@@ -694,7 +857,6 @@ export class SermonService {
         })
       : [];
 
-    const allSermonIds = [...pageSermonIds, ...deepSermonIds];
     const nestedPlaylistJoins = deepSermonIds.length
       ? await this.playlistSermonJoinRepository
           .createQueryBuilder('playlistSermonJoin')
@@ -740,7 +902,13 @@ export class SermonService {
       sections.map((section) => [section.id, section]),
     );
     const sermonsById = new Map(
-      [...sermons, ...deepSermons].map((sermon) => [sermon.id, sermon]),
+      [...sermons, ...deepSermons].map((sermon) => [
+        sermon.id,
+        {
+          ...sermon,
+          preacherJoins: preacherJoinsBySermonId.get(sermon.id) ?? [],
+        },
+      ]),
     );
     const nestedPlaylistsById = new Map(
       nestedPlaylists.map((playlist) => [playlist.id, playlist]),
@@ -762,6 +930,7 @@ export class SermonService {
 
     return sermons.map((sermon) => ({
       ...sermon,
+      preacherJoins: preacherJoinsBySermonId.get(sermon.id) ?? [],
       playlistJoins: (joinsBySermonId.get(sermon.id) ?? []).map((join) => {
         const playlist = playlistsById.get(join.playlistId);
         if (!playlist) {
@@ -1109,6 +1278,9 @@ export class SermonService {
       chapter: sermon.chapter,
       verse: sermon.verse,
       duration: sermon.duration ?? null,
+      preachers: distinctPreachers(sermon.preacherJoins, (fileName) =>
+        this.minioService.buildFileUrl(fileName),
+      ),
       playlists: (sermon.playlistJoins ?? []).map((join) =>
         this.normalizePlaylistRelations(join.playlist),
       ),
@@ -1134,6 +1306,10 @@ export class SermonService {
       description: playlist.description,
       artwork: resolveArtwork(playlist.artwork, cover),
       cover,
+      durationSeconds: playlist.durationSeconds ?? null,
+      preachers: distinctPreachers(playlist.preacherJoins, (fileName) =>
+        this.minioService.buildFileUrl(fileName),
+      ),
       sections: sectionJoins.map((sectionJoin) => ({
         id: sectionJoin.section.id,
         title: sectionJoin.section.title,
@@ -1164,6 +1340,10 @@ export class SermonService {
           chapter: sermonJoin.sermon.chapter,
           verse: sermonJoin.sermon.verse,
           duration: sermonJoin.sermon.duration ?? null,
+          preachers: distinctPreachers(
+            sermonJoin.sermon.preacherJoins,
+            (fileName) => this.minioService.buildFileUrl(fileName),
+          ),
           position: sermonJoin.position,
           playlists: (sermonJoin.sermon.playlistJoins ?? []).map(
             (playlistJoin) => ({

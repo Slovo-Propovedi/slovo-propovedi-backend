@@ -8,6 +8,7 @@ import { PlaylistPreacherJoinEntity } from './entities/playlist-preacher-join.en
 import { MinioModule } from 'src/minio/minio.module';
 import { CoversModule } from 'src/covers/covers.module';
 import { UsersModule } from 'src/users/users.module';
+import { SermonModule } from 'src/sermon/sermon.module';
 
 @Module({
   imports: [
@@ -21,6 +22,8 @@ import { UsersModule } from 'src/users/users.module';
     CoversModule,
     // AuthGuard re-checks the live user (role/token_version) on every request.
     UsersModule,
+    // Preacher sermons endpoint delegates pagination to SermonService.
+    SermonModule,
   ],
   controllers: [PreacherController],
   providers: [PreacherService],

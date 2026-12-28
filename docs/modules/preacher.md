@@ -12,10 +12,11 @@
 | `POST /preachers` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | body `CreatePreacherDto` | `PreacherResponseDto` | `create` |
 | `GET /preachers` | публичный | query `FindAllPreachersQueryDto` | `AllPreachersResponseDto` | `findAll(search?)` |
 | `GET /preachers/:id` | публичный | param `IdParamDto` | `PreacherResponseDto` | `findOne` |
+| `GET /preachers/:id/sermons` | публичный | param `IdParamDto` + query `FindSermonsQueryDto` | `AllSermonsResponseDto` | `findSermons` |
 | `PATCH /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` + body `UpdatePreacherDto` | `StatusPreacherResponseDto` | `update` |
 | `DELETE /preachers/:id` | ✅ `AuthGuard` + `RolesGuard` (admin, moderator) | param `IdParamDto` | `StatusPreacherResponseDto` | `remove` |
 
-`@Controller('preachers')` (`src/preacher/preacher.controller.ts`). Статические сегменты не заведены, поэтому `@Get()` объявлен раньше `@Get(':id')`. Роут `GET /preachers/:id/sermons` (`findSermons`) в этом модуле **не реализован** — это следующий шаг #165.
+`@Controller('preachers')` (`src/preacher/preacher.controller.ts`). Статические сегменты не заведены, поэтому `@Get()` объявлен раньше `@Get(':id')`; вложенный роут `@Get(':id/sermons')` объявлен после `@Get(':id')`. Проекция проповедника (`{ id, name, avatar }`) вынесена в общий маппер `src/preacher/preacher.mapper.ts`: `toPreacherResponse(preacher, buildFileUrl)` и `distinctPreachers(joins, buildFileUrl)` (дедупликация по `id`, сортировка `name ASC`, затем `id ASC`) — им пользуются проекции `preachers` в модулях `sermon` / `playlist` / `section`.
 
 ## Сущности
 
@@ -63,6 +64,17 @@
 - Порядок детерминированный: `ORDER BY preacher.name ASC, preacher.id ASC`.
 - `getManyAndCount()` → `{ preachers, count }`, где `preachers` — проекции `{ id, name, avatar }`.
 
+## `findSermons` — проповеди проповедника
+
+`findSermons(id, query)` (`src/preacher/preacher.service.ts`) — публичный список проповедей проповедника:
+
+- Сначала проверяет существование проповедника через `findOne(id)` (та же проекция с `cover`); отсутствие → `NotFoundException('Preacher with id "<id>" not found')`.
+- Делегирует пагинацию в `SermonService.findAllByPreacher(id, query)` (`src/sermon/sermon.service.ts`; `PreacherModule` импортирует `SermonModule`). Форма ответа — `AllSermonsResponse` (`{ sermons, count, nextCursor }`), DTO ответа переиспользуется из модуля `sermon` (`AllSermonsResponseDto`, схема эквивалентна `PreacherControllerFindSermonsResponse`).
+- Пагинация — как у `GET /sermons`:
+  - **offset** (`page`/`limit`, либо без параметров): `page ?? 1`, `limit ?? 100` (`DEFAULT_PAGE_LIMIT`), сортировка `createdAt DESC, id DESC`; фильтр через `innerJoin sermon.preacherJoins WHERE preacherId = :preacherId`; страница id (`DISTINCT`), затем граф `assembleSermonGraph` с восстановлением порядка; `count` — общее число проповедей проповедника, `nextCursor: null`.
+  - **keyset** (`take` + `cursor`): тот же составной курсор `{ createdAt, id }` (base64 JSON, миллисекундная точность `date_trunc('milliseconds', sermon.created_at)`), `take + 1` строк для определения следующей страницы; `count: null`, `nextCursor` — курсор следующей страницы или `null`.
+- `page`/`limit` взаимоисключительны с `take`/`cursor` — правило `superRefine` в `FindSermonsQueryDto` (одновременное использование → `400`); `sort`/`order` у эндпоинта нет (порядок фиксирован — дата DESC).
+
 ## `findOne`, `create`, `update`, `remove`
 
 - **`findOne(id)`** — `findOne({ where: { id }, relations: { cover: true } })`; при отсутствии записи — `NotFoundException('Preacher with id "<id>" not found')`. Проекция `{ id, name, avatar }`, `avatar = cover?.fileUrl ?? null` (URL строится через `MinioService.buildFileUrl`).
@@ -77,6 +89,7 @@
 | `src/preacher/dto/create-preacher.dto.ts` | `PreacherControllerCreateBody` — `name` (≤ 200), `coverId` uuid/nullish |
 | `src/preacher/dto/update-preacher.dto.ts` | `PreacherControllerUpdateBody` — `name?`, `coverId?` uuid/nullish |
 | `src/preacher/dto/find-all-preachers-query.dto.ts` | `PreacherControllerFindAllQueryParams` + `.extend({ search: z.string().trim().min(1).max(200).optional() })` |
+| `src/preacher/dto/find-sermons-query.dto.ts` | `PreacherControllerFindSermonsQueryParams` + `.extend({ take/page/limit: z.coerce.number()..., cursor: z.string().min(1).optional() })` + `.superRefine(...)` — взаимоисключение `page`/`limit` с `take`/`cursor` |
 | `src/preacher/dto/preacher-response.dto.ts` | `PreacherControllerCreateResponse` — используется для `create` и `findOne` |
 | `src/preacher/dto/all-preachers-response.dto.ts` | `PreacherControllerFindAllResponse` — `{ preachers, count }` |
 | `src/preacher/dto/status-preacher-response.dto.ts` | `PreacherControllerUpdateResponse` — используется для `update` и `remove` (`RemoveResponse` той же формы) |

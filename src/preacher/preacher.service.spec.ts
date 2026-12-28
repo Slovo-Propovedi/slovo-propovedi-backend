@@ -9,6 +9,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { CoversService } from 'src/covers/covers.service';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
 import { MinioService } from 'src/minio/minio.service';
+import { SermonService } from 'src/sermon/sermon.service';
 import { PreacherEntity } from './entities/preacher.entity';
 import { PreacherService } from './preacher.service';
 
@@ -52,6 +53,7 @@ describe('PreacherService', () => {
     createQueryBuilder: jest.Mock;
   };
   let coversService: { assertExists: jest.Mock; remove: jest.Mock };
+  let sermonService: { findAllByPreacher: jest.Mock };
   let minioService: { buildFileUrl: jest.Mock; removeObjectByName: jest.Mock };
 
   const makeQueryBuilder = (result: [PreacherEntity[], number]) => {
@@ -84,6 +86,9 @@ describe('PreacherService', () => {
       assertExists: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn(),
     };
+    sermonService = {
+      findAllByPreacher: jest.fn(),
+    };
     minioService = {
       buildFileUrl: jest.fn(
         (fileName: string) => `https://files.test/files/${fileName}`,
@@ -99,6 +104,7 @@ describe('PreacherService', () => {
           useValue: preacherRepository,
         },
         { provide: CoversService, useValue: coversService },
+        { provide: SermonService, useValue: sermonService },
         { provide: MinioService, useValue: minioService },
       ],
     }).compile();
@@ -273,6 +279,57 @@ describe('PreacherService', () => {
       await expect(service.findOne(PREACHER_ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('findSermons', () => {
+    const query = {
+      take: 10,
+      cursor: 'cursor-token',
+      page: undefined,
+      limit: undefined,
+    };
+    const response = {
+      sermons: [],
+      count: null,
+      nextCursor: null,
+    };
+
+    it('checks the preacher exists and delegates the paginated sermon list to SermonService', async () => {
+      preacherRepository.findOne.mockResolvedValue(makePreacher());
+      sermonService.findAllByPreacher.mockResolvedValue(response);
+
+      const result = await service.findSermons(PREACHER_ID, query);
+
+      expect(preacherRepository.findOne).toHaveBeenCalledWith({
+        where: { id: PREACHER_ID },
+        relations: { cover: true },
+      });
+      expect(sermonService.findAllByPreacher).toHaveBeenCalledWith(
+        PREACHER_ID,
+        query,
+      );
+      expect(result).toBe(response);
+    });
+
+    it('throws NotFoundException and does not query sermons when the preacher is missing', async () => {
+      preacherRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.findSermons(PREACHER_ID, query),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(sermonService.findAllByPreacher).not.toHaveBeenCalled();
+    });
+
+    it('wraps unexpected sermon lookup failures without leaking details', async () => {
+      preacherRepository.findOne.mockResolvedValue(makePreacher());
+      sermonService.findAllByPreacher.mockRejectedValue(
+        new Error('pg connection refused: 10.0.0.5:5432'),
+      );
+
+      await expect(
+        service.findSermons(PREACHER_ID, query),
+      ).rejects.toBeInstanceOf(InternalServerErrorException);
     });
   });
 
@@ -532,6 +589,7 @@ describe('PreacherService HttpException passthrough', () => {
         PreacherService,
         { provide: getRepositoryToken(PreacherEntity), useValue: repository },
         { provide: CoversService, useValue: coversService },
+        { provide: SermonService, useValue: { findAllByPreacher: jest.fn() } },
         {
           provide: MinioService,
           useValue: { buildFileUrl: jest.fn(), removeObjectByName: jest.fn() },

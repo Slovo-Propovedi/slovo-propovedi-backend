@@ -15,9 +15,18 @@ import {
   StatusPreacherResponse,
 } from './interfaces/interface';
 import { CoversService } from 'src/covers/covers.service';
-import { toNullableCoverResponse } from 'src/covers/cover.mapper';
+import { toPreacherResponse } from './preacher.mapper';
 import { MinioService } from 'src/minio/minio.service';
+import { AllSermonsResponse } from 'src/sermon/interfaces/interface';
+import { SermonService } from 'src/sermon/sermon.service';
 import { toInternalServerError } from 'src/shared/internal-error';
+
+export interface PreacherSermonsQuery {
+  take?: number;
+  cursor?: string;
+  page?: number;
+  limit?: number;
+}
 
 /** Escapes LIKE metacharacters so a search term is matched literally. */
 const escapeLikePattern = (value: string): string =>
@@ -32,6 +41,7 @@ export class PreacherService {
     private preacherRepository: Repository<PreacherEntity>,
     private readonly coversService: CoversService,
     private readonly minioService: MinioService,
+    private readonly sermonService: SermonService,
   ) {}
 
   async findAll(search?: string): Promise<AllPreachersResponse> {
@@ -76,6 +86,21 @@ export class PreacherService {
         throw error;
       }
       throw toInternalServerError(this.logger, 'findOnePreacherItem', error);
+    }
+  }
+
+  async findSermons(
+    id: string,
+    query: PreacherSermonsQuery,
+  ): Promise<AllSermonsResponse> {
+    try {
+      await this.findOne(id);
+      return await this.sermonService.findAllByPreacher(id, query);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      throw toInternalServerError(this.logger, 'findSermons', error);
     }
   }
 
@@ -154,13 +179,8 @@ export class PreacherService {
   }
 
   private toResponse(preacher: PreacherEntity): NormalizedPreacherResponse {
-    const cover = toNullableCoverResponse(preacher.cover, (fileName) =>
+    return toPreacherResponse(preacher, (fileName) =>
       this.minioService.buildFileUrl(fileName),
     );
-    return {
-      id: preacher.id,
-      name: preacher.name,
-      avatar: cover?.fileUrl ?? null,
-    };
   }
 }

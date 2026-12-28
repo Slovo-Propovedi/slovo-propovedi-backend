@@ -44,7 +44,9 @@
 | `sermonId` | uuid | FK → sermon, CASCADE |
 | `position` | int | NOT NULL default 0 |
 
-Сервис тянет `PLAYLIST_RELATIONS` и нормализует в `NormalizedPlaylistResponse` (`normalizePlaylist`), сортируя `sermonJoins` и `sectionJoins` по `position` на уровне БД (`PLAYLIST_ORDER`).
+Сервис тянет `PLAYLIST_RELATIONS` (включая `preacherJoins.preacher.cover` на уровне плейлиста и вложенных проповедей) и нормализует в `NormalizedPlaylistResponse` (`normalizePlaylist`), сортируя `sermonJoins` и `sectionJoins` по `position`, а `preacherJoins` по `preacher.name` на уровне БД (`PLAYLIST_ORDER`).
+
+`durationSeconds` и `preachers` читаются из хранимых полей/связей (миграция 022: `playlist.duration_seconds`, `playlist_preacher`), проецируются через `distinctPreachers` (`name ASC, id ASC`); пересчёт агрегатов при мутациях состава — следующий шаг #165.
 
 ## `findAll` — полная выборка, offset-пагинация и полнотекстовый поиск (`playlist.service.ts`)
 

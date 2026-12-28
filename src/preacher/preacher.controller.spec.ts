@@ -11,8 +11,10 @@ import { PreacherService } from './preacher.service';
 import { CreatePreacherDto } from './dto/create-preacher.dto';
 import { UpdatePreacherDto } from './dto/update-preacher.dto';
 import { FindAllPreachersQueryDto } from './dto/find-all-preachers-query.dto';
+import { FindSermonsQueryDto } from './dto/find-sermons-query.dto';
 import { PreacherResponseDto } from './dto/preacher-response.dto';
 import { AllPreachersResponseDto } from './dto/all-preachers-response.dto';
+import { AllSermonsResponseDto } from 'src/sermon/dto/all-sermons-response.dto';
 import { StatusPreacherResponseDto } from './dto/status-preacher-response.dto';
 
 const PREACHER_ID = '019b8000-0000-7000-8000-000000000001';
@@ -27,6 +29,7 @@ describe('PreacherController', () => {
   let service: {
     findAll: jest.Mock;
     findOne: jest.Mock;
+    findSermons: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
     remove: jest.Mock;
@@ -43,6 +46,11 @@ describe('PreacherController', () => {
         .fn()
         .mockResolvedValue({ preachers: [PROJECTION], count: 1 }),
       findOne: jest.fn().mockResolvedValue(PROJECTION),
+      findSermons: jest.fn().mockResolvedValue({
+        sermons: [],
+        count: 0,
+        nextCursor: null,
+      }),
       create: jest.fn().mockResolvedValue(PROJECTION),
       update: jest.fn().mockResolvedValue({ status: 'success' }),
       remove: jest.fn().mockResolvedValue({ status: 'success' }),
@@ -65,7 +73,7 @@ describe('PreacherController', () => {
     expect(Reflect.getMetadata('path', PreacherController)).toBe('preachers');
   });
 
-  it('declares exactly the five CRUD/search routes and NO findSermons route', () => {
+  it('declares the CRUD/search routes plus the nested preacher sermons route', () => {
     expect(Reflect.getMetadata('method', handlerOf('create'))).toBe(
       RequestMethod.POST,
     );
@@ -73,6 +81,9 @@ describe('PreacherController', () => {
       RequestMethod.GET,
     );
     expect(Reflect.getMetadata('method', handlerOf('findOne'))).toBe(
+      RequestMethod.GET,
+    );
+    expect(Reflect.getMetadata('method', handlerOf('findSermons'))).toBe(
       RequestMethod.GET,
     );
     expect(Reflect.getMetadata('method', handlerOf('update'))).toBe(
@@ -83,25 +94,23 @@ describe('PreacherController', () => {
     );
 
     expect(Reflect.getMetadata('path', handlerOf('findOne'))).toBe(':id');
+    expect(Reflect.getMetadata('path', handlerOf('findSermons'))).toBe(
+      ':id/sermons',
+    );
     expect(Reflect.getMetadata('path', handlerOf('update'))).toBe(':id');
     expect(Reflect.getMetadata('path', handlerOf('remove'))).toBe(':id');
 
-    expect(
-      (PreacherController.prototype as Record<string, unknown>).findSermons,
-    ).toBeUndefined();
-    expect(
-      (PreacherController.prototype as Record<string, unknown>)[
-        'findSermonsByPreacher'
-      ],
-    ).toBeUndefined();
-
-    // @Get() must precede @Get(':id') so static segments are never captured.
+    // @Get() must precede @Get(':id') so static segments are never captured;
+    // the nested :id/sermons route is declared after @Get(':id').
     const prototypeMethods = Object.getOwnPropertyNames(
       PreacherController.prototype,
     );
     expect(prototypeMethods.indexOf('findAll')).toBeGreaterThan(-1);
     expect(prototypeMethods.indexOf('findAll')).toBeLessThan(
       prototypeMethods.indexOf('findOne'),
+    );
+    expect(prototypeMethods.indexOf('findOne')).toBeLessThan(
+      prototypeMethods.indexOf('findSermons'),
     );
   });
 
@@ -118,7 +127,7 @@ describe('PreacherController', () => {
       ]);
     }
 
-    for (const name of ['findAll', 'findOne']) {
+    for (const name of ['findAll', 'findOne', 'findSermons']) {
       expect(
         Reflect.getMetadata('__guards__', handlerOf(name)),
       ).toBeUndefined();
@@ -136,6 +145,12 @@ describe('PreacherController', () => {
     expect(
       Reflect.getMetadata('ZOD_SERIALIZER_DTO_OPTIONS', handlerOf('findOne')),
     ).toBe(PreacherResponseDto);
+    expect(
+      Reflect.getMetadata(
+        'ZOD_SERIALIZER_DTO_OPTIONS',
+        handlerOf('findSermons'),
+      ),
+    ).toBe(AllSermonsResponseDto);
     expect(
       Reflect.getMetadata('ZOD_SERIALIZER_DTO_OPTIONS', handlerOf('update')),
     ).toBe(StatusPreacherResponseDto);
@@ -156,6 +171,8 @@ describe('PreacherController', () => {
       value: Record<string, unknown>;
     }> = [
       { method: 'findOne', paramIndex: 0, value: { id: PREACHER_ID } },
+      { method: 'findSermons', paramIndex: 0, value: { id: PREACHER_ID } },
+      { method: 'findSermons', paramIndex: 1, value: { take: 10 } },
       { method: 'remove', paramIndex: 0, value: { id: PREACHER_ID } },
       { method: 'update', paramIndex: 0, value: { id: PREACHER_ID } },
       { method: 'update', paramIndex: 1, value: { name: 'Иван' } },
@@ -204,6 +221,22 @@ describe('PreacherController', () => {
     service.findOne.mockRejectedValueOnce(new NotFoundException());
     await expect(
       controller.findOne({ id: PREACHER_ID }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('delegates findSermons with params.id and the pagination query', async () => {
+    const query = Object.assign(new FindSermonsQueryDto(), {
+      page: 2,
+      limit: 20,
+    });
+    await expect(
+      controller.findSermons({ id: PREACHER_ID }, query),
+    ).resolves.toEqual({ sermons: [], count: 0, nextCursor: null });
+    expect(service.findSermons).toHaveBeenCalledWith(PREACHER_ID, query);
+
+    service.findSermons.mockRejectedValueOnce(new NotFoundException());
+    await expect(
+      controller.findSermons({ id: PREACHER_ID }, query),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 

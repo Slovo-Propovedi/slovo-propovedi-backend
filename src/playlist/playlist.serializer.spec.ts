@@ -12,6 +12,7 @@ import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist
 import { SermonService } from 'src/sermon/sermon.service';
 import { CoversService } from 'src/covers/covers.service';
 import { MinioService } from 'src/minio/minio.service';
+import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
 
 // Serializer-level guard: drive the REAL service normalizer and parse through
 // the GENERATED response schema. The service unit tests bypass
@@ -21,6 +22,13 @@ import { MinioService } from 'src/minio/minio.service';
 const PLAYLIST_CREATED = new Date('2026-10-20T09:00:00.000Z');
 const SERMON_CREATED = new Date('2026-10-23T12:34:56.789Z');
 const NESTED_SERMON_CREATED = new Date('2026-10-19T08:00:00.000Z');
+
+const preacher = {
+  id: '00000000-0000-4000-8000-000000000002',
+  name: 'Иоанн',
+  cover: null,
+  createdAt: new Date('2026-10-17T06:00:00.000Z'),
+} as PreacherEntity;
 
 const section = {
   id: 'section-1',
@@ -54,7 +62,14 @@ const sermonEntity = {
   verse: null,
   createdAt: SERMON_CREATED,
   playlistJoins: [{ playlist: playlistBrief }],
-} as SermonEntity;
+  preacherJoins: [
+    {
+      sermonId: 'sermon-1',
+      preacherId: preacher.id,
+      preacher,
+    },
+  ],
+} as unknown as SermonEntity;
 
 const nestedSermonEntity = {
   ...sermonEntity,
@@ -68,6 +83,14 @@ const hydratedPlaylist = {
   title: 'Плейлист',
   description: 'Описание плейлиста',
   artwork: 'artwork-p',
+  durationSeconds: 1800,
+  preacherJoins: [
+    {
+      playlistId: 'playlist-1',
+      preacherId: preacher.id,
+      preacher,
+    },
+  ],
   createdAt: PLAYLIST_CREATED,
   sectionJoins: [
     {
@@ -94,7 +117,7 @@ const hydratedPlaylist = {
       sermon: nestedSermonEntity,
     },
   ],
-} as PlaylistEntity;
+} as unknown as PlaylistEntity;
 
 describe('PlaylistService serializer compatibility (generated schemas)', () => {
   let service: PlaylistService;
@@ -152,6 +175,13 @@ describe('PlaylistService serializer compatibility (generated schemas)', () => {
     expect(parsed.playlists[0].createdAt).toBe(PLAYLIST_CREATED.toISOString());
     expect(parsed.playlists[0].sections[0].title).toBe(section.title);
     expect(parsed.playlists[0].sermons).toHaveLength(2);
+    expect(parsed.playlists[0].durationSeconds).toBe(1800);
+    expect(parsed.playlists[0].preachers).toEqual([
+      { id: preacher.id, name: 'Иоанн', avatar: null },
+    ]);
+    expect(parsed.playlists[0].sermons[0].preachers).toEqual([
+      { id: preacher.id, name: 'Иоанн', avatar: null },
+    ]);
   });
 
   it('POST /playlists response satisfies the generated strict schema, including nested createdAt', async () => {
@@ -185,5 +215,12 @@ describe('PlaylistService serializer compatibility (generated schemas)', () => {
     expect(parsed.createdAt).toBe(PLAYLIST_CREATED.toISOString());
     expect(parsed.sections[0].title).toBe(section.title);
     expect(parsed.sermons).toHaveLength(2);
+    expect(parsed.durationSeconds).toBe(1800);
+    expect(parsed.preachers).toEqual([
+      { id: preacher.id, name: 'Иоанн', avatar: null },
+    ]);
+    expect(parsed.sermons[1].preachers).toEqual([
+      { id: preacher.id, name: 'Иоанн', avatar: null },
+    ]);
   });
 });

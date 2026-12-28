@@ -36,9 +36,11 @@ const PLAYLIST_SEARCH_CONDITION =
 // findAndCount arguments guards the no-search path against regressions.
 const PLAYLIST_RELATIONS = {
   cover: true,
+  preacherJoins: { preacher: { cover: true } },
   sermonJoins: {
     sermon: {
       cover: true,
+      preacherJoins: { preacher: { cover: true } },
       playlistJoins: { playlist: true },
     },
   },
@@ -48,7 +50,11 @@ const PLAYLIST_RELATIONS = {
 const PLAYLIST_ORDER = {
   createdAt: 'DESC',
   id: 'DESC',
-  sermonJoins: { position: 'ASC' },
+  preacherJoins: { preacher: { name: 'ASC' } },
+  sermonJoins: {
+    position: 'ASC',
+    sermon: { preacherJoins: { preacher: { name: 'ASC' } } },
+  },
   sectionJoins: { position: 'ASC' },
 };
 
@@ -213,6 +219,30 @@ describe('PlaylistService', () => {
       expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
         'sectionJoins.section',
         'sections',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'playlist.preacherJoins',
+        'playlistPreacherJoins',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'playlistPreacherJoins.preacher',
+        'playlistPreacher',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'playlistPreacher.cover',
+        'playlistPreacherCover',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'sermons.preacherJoins',
+        'sermonPreacherJoins',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'sermonPreacherJoins.preacher',
+        'sermonPreacher',
+      );
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'sermonPreacher.cover',
+        'sermonPreacherCover',
       );
       expect(queryBuilder.addSelect).toHaveBeenCalledWith(
         PLAYLIST_RANK_EXPRESSION,

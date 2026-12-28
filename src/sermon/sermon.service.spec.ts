@@ -147,6 +147,7 @@ const SEED_PLAYLISTS: Array<{
   title: string;
   description: string;
   artwork: string;
+  durationSeconds: number | null;
   createdAt: Date;
 }> = [
   {
@@ -154,6 +155,7 @@ const SEED_PLAYLISTS: Array<{
     title: 'Плейлист 1',
     description: 'Описание 1',
     artwork: 'art-1',
+    durationSeconds: 4200,
     createdAt: new Date('2025-12-31T10:00:00.000Z'),
   },
   {
@@ -161,6 +163,7 @@ const SEED_PLAYLISTS: Array<{
     title: 'Плейлист 2',
     description: '',
     artwork: 'art-2',
+    durationSeconds: null,
     createdAt: new Date('2025-12-30T10:00:00.000Z'),
   },
   {
@@ -168,6 +171,7 @@ const SEED_PLAYLISTS: Array<{
     title: 'Плейлист 3',
     description: 'Описание 3',
     artwork: 'art-3',
+    durationSeconds: 3600,
     createdAt: new Date('2025-12-29T10:00:00.000Z'),
   },
 ];
@@ -239,6 +243,39 @@ const SEED_SECTION_PLAYLIST_JOINS: Array<{
   { playlistId: 'playlist-3', sectionId: 'section-b', position: 0 },
 ];
 
+const SEED_PREACHERS: Array<{ id: string; name: string }> = [
+  { id: 'preacher-1', name: 'Иоанн' },
+  { id: 'preacher-2', name: 'Антоний' },
+  { id: 'preacher-3', name: 'Антоний' },
+];
+
+// Join rows in a deliberately unsorted order so the projection must sort by
+// name ASC, then id ASC (the join tables have no position column).
+const SEED_SERMON_PREACHER_JOINS: Array<{
+  sermonId: string;
+  preacherId: string;
+}> = [
+  { sermonId: 'sermon-1', preacherId: 'preacher-1' },
+  { sermonId: 'sermon-1', preacherId: 'preacher-2' },
+  { sermonId: 'sermon-2', preacherId: 'preacher-3' },
+  { sermonId: 'sermon-2', preacherId: 'preacher-2' },
+  { sermonId: 'sermon-3', preacherId: 'preacher-1' },
+  { sermonId: 'sermon-5', preacherId: 'preacher-3' },
+];
+
+const SEED_PLAYLIST_PREACHER_JOINS: Array<{
+  playlistId: string;
+  preacherId: string;
+}> = [
+  { playlistId: 'playlist-1', preacherId: 'preacher-1' },
+  { playlistId: 'playlist-1', preacherId: 'preacher-2' },
+  { playlistId: 'playlist-1', preacherId: 'preacher-3' },
+  { playlistId: 'playlist-2', preacherId: 'preacher-3' },
+  { playlistId: 'playlist-2', preacherId: 'preacher-2' },
+  { playlistId: 'playlist-2', preacherId: 'preacher-1' },
+  { playlistId: 'playlist-3', preacherId: 'preacher-1' },
+];
+
 describe('SermonService', () => {
   let service: SermonService;
   let sermonRepository: {
@@ -262,7 +299,7 @@ describe('SermonService', () => {
       create: jest.fn(),
       save: jest.fn(),
       findOne: jest.fn(),
-      find: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       delete: jest.fn(),
     };
@@ -444,6 +481,7 @@ describe('SermonService', () => {
   ) {
     const queryBuilder = {
       leftJoin: jest.fn(),
+      innerJoin: jest.fn(),
       leftJoinAndSelect: jest.fn(),
       select: jest.fn(),
       groupBy: jest.fn(),
@@ -465,6 +503,7 @@ describe('SermonService', () => {
     };
     [
       'leftJoin',
+      'innerJoin',
       'leftJoinAndSelect',
       'select',
       'groupBy',
@@ -1347,6 +1386,213 @@ describe('SermonService', () => {
     });
   });
 
+  describe('findAllByPreacher', () => {
+    const PREACHER_ID = '123e4567-e89b-12d3-a456-426614174000';
+
+    function mockEmptyGraphQueries() {
+      playlistSermonJoinRepository.createQueryBuilder.mockReturnValue(
+        mockBuilder(),
+      );
+      sectionPlaylistJoinRepository.createQueryBuilder.mockReturnValue(
+        mockBuilder(),
+      );
+      playlistRepository.find.mockResolvedValue([]);
+      sectionRepository.find.mockResolvedValue([]);
+    }
+
+    it('offset path filters by the preacher join, orders by date DESC/id DESC, paginates with page=1/limit=100 defaults and returns the total count', async () => {
+      const sermonA = {
+        id: 'sermon-2',
+        createdAt: new Date('2026-10-23T12:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const sermonB = {
+        id: 'sermon-1',
+        createdAt: new Date('2026-10-23T11:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const idBuilder = mockBuilder();
+      idBuilder.getRawMany.mockResolvedValue([
+        { id: sermonA.id },
+        { id: sermonB.id },
+      ]);
+      const countBuilder = mockBuilder();
+      countBuilder.getCount.mockResolvedValue(7);
+      sermonRepository.createQueryBuilder
+        .mockReturnValueOnce(idBuilder)
+        .mockReturnValueOnce(countBuilder);
+      // Hydration returns rows shuffled — the response follows the id-page order.
+      sermonRepository.find.mockResolvedValue([sermonB, sermonA]);
+      mockEmptyGraphQueries();
+
+      const result = await service.findAllByPreacher(PREACHER_ID, {});
+
+      expect(idBuilder.select).toHaveBeenCalledWith('DISTINCT sermon.id', 'id');
+      expect(idBuilder.innerJoin).toHaveBeenCalledWith(
+        'sermon.preacherJoins',
+        'sermonPreacherJoin',
+      );
+      expect(idBuilder.where).toHaveBeenCalledWith(
+        'sermonPreacherJoin.preacherId = :preacherId',
+        { preacherId: PREACHER_ID },
+      );
+      expect(idBuilder.orderBy).toHaveBeenCalledWith(
+        DATE_ORDER_EXPRESSION,
+        'DESC',
+      );
+      expect(idBuilder.addOrderBy).toHaveBeenCalledWith('sermon.id', 'DESC');
+      expect(idBuilder.skip).toHaveBeenCalledWith(0);
+      expect(idBuilder.take).toHaveBeenCalledWith(100);
+      expect(idBuilder.getRawMany).toHaveBeenCalledTimes(1);
+      expect(countBuilder.innerJoin).toHaveBeenCalledWith(
+        'sermon.preacherJoins',
+        'sermonPreacherJoin',
+      );
+      expect(countBuilder.where).toHaveBeenCalledWith(
+        'sermonPreacherJoin.preacherId = :preacherId',
+        { preacherId: PREACHER_ID },
+      );
+      expect(countBuilder.getCount).toHaveBeenCalledTimes(1);
+      expect(sermonRepository.find).toHaveBeenCalledWith({
+        relations: { cover: true },
+        where: { id: In([sermonA.id, sermonB.id]) },
+      });
+      expect(result.sermons.map((s) => s.id)).toEqual([sermonA.id, sermonB.id]);
+      expect(result.count).toBe(7);
+      expect(result.nextCursor).toBeNull();
+    });
+
+    it('offset path applies page/limit via skip/take', async () => {
+      const sermon = {
+        id: 'sermon-2',
+        createdAt: new Date('2026-10-23T12:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const idBuilder = mockBuilder();
+      idBuilder.getRawMany.mockResolvedValue([{ id: sermon.id }]);
+      const countBuilder = mockBuilder();
+      countBuilder.getCount.mockResolvedValue(42);
+      sermonRepository.createQueryBuilder
+        .mockReturnValueOnce(idBuilder)
+        .mockReturnValueOnce(countBuilder);
+      sermonRepository.find.mockResolvedValue([sermon]);
+      mockEmptyGraphQueries();
+
+      const result = await service.findAllByPreacher(PREACHER_ID, {
+        page: 3,
+        limit: 20,
+      });
+
+      expect(idBuilder.skip).toHaveBeenCalledWith(40);
+      expect(idBuilder.take).toHaveBeenCalledWith(20);
+      expect(result.count).toBe(42);
+      expect(result.nextCursor).toBeNull();
+    });
+
+    it('keyset path filters by preacher, orders by date DESC/id DESC, fetches take+1 rows and encodes a date cursor', async () => {
+      const sermonA = {
+        id: 'aaaaaaaa-0000-0000-0000-000000000001',
+        createdAt: new Date('2026-10-23T12:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const sermonB = {
+        id: 'bbbbbbbb-0000-0000-0000-000000000002',
+        createdAt: new Date('2026-10-23T11:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const sermonC = {
+        id: 'cccccccc-0000-0000-0000-000000000003',
+        createdAt: new Date('2026-10-23T10:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const pageBuilder = mockBuilder();
+      pageBuilder.getMany.mockResolvedValue([sermonA, sermonB, sermonC]);
+      sermonRepository.createQueryBuilder.mockReturnValue(pageBuilder);
+      mockEmptyGraphQueries();
+
+      const result = await service.findAllByPreacher(PREACHER_ID, { take: 2 });
+
+      expect(pageBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'sermon.cover',
+        'cover',
+      );
+      expect(pageBuilder.innerJoin).toHaveBeenCalledWith(
+        'sermon.preacherJoins',
+        'sermonPreacherJoin',
+      );
+      expect(pageBuilder.where).toHaveBeenCalledWith(
+        'sermonPreacherJoin.preacherId = :preacherId',
+        { preacherId: PREACHER_ID },
+      );
+      expect(pageBuilder.andWhere).not.toHaveBeenCalled();
+      expect(pageBuilder.orderBy).toHaveBeenCalledWith(
+        DATE_ORDER_EXPRESSION,
+        'DESC',
+      );
+      expect(pageBuilder.addOrderBy).toHaveBeenCalledWith('sermon.id', 'DESC');
+      expect(pageBuilder.limit).toHaveBeenCalledWith(3);
+      expect(pageBuilder.getMany).toHaveBeenCalledTimes(1);
+      expect(result.sermons.map((s) => s.id)).toEqual([sermonA.id, sermonB.id]);
+      expect(result.count).toBeNull();
+      expect(result.nextCursor).toBe(
+        encodeDateCursor(sermonB.createdAt, sermonB.id),
+      );
+    });
+
+    it('keyset path decodes the date cursor and applies the tuple filter', async () => {
+      const sermonB = {
+        id: 'bbbbbbbb-0000-0000-0000-000000000002',
+        createdAt: new Date('2026-10-23T11:00:00.000Z'),
+        playlistJoins: [],
+        preacherJoins: [],
+      };
+      const pageBuilder = mockBuilder();
+      pageBuilder.getMany.mockResolvedValue([sermonB]);
+      sermonRepository.createQueryBuilder.mockReturnValue(pageBuilder);
+      mockEmptyGraphQueries();
+      const cursor = encodeDateCursor(
+        new Date('2026-10-23T13:00:00.000Z'),
+        '123e4567-e89b-12d3-a456-426614174000',
+      );
+
+      const result = await service.findAllByPreacher(PREACHER_ID, {
+        take: 2,
+        cursor,
+      });
+
+      expect(pageBuilder.andWhere).toHaveBeenCalledWith(
+        `(${DATE_ORDER_EXPRESSION}, sermon.id) < (:createdAt::timestamptz, :id)`,
+        {
+          createdAt: '2026-10-23T13:00:00.000Z',
+          id: '123e4567-e89b-12d3-a456-426614174000',
+        },
+      );
+      expect(pageBuilder.limit).toHaveBeenCalledWith(3);
+      expect(result.sermons.map((s) => s.id)).toEqual([sermonB.id]);
+      expect(result.count).toBeNull();
+      expect(result.nextCursor).toBeNull();
+    });
+
+    it('keyset path rejects an invalid cursor with 400 before querying', async () => {
+      const pageBuilder = mockBuilder();
+      sermonRepository.createQueryBuilder.mockReturnValue(pageBuilder);
+
+      await expect(
+        service.findAllByPreacher(PREACHER_ID, {
+          take: 2,
+          cursor: 'not-a-cursor',
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(pageBuilder.getMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getDistinctValues', () => {
     function mockQueryBuilder(rawRows: Record<string, string>[]) {
       const queryBuilder = {
@@ -1612,6 +1858,7 @@ describe('SermonService', () => {
     const SERMONS_BY_ID = new Map(SEED_SERMONS.map((s) => [s.id, s]));
     const PLAYLISTS_BY_ID = new Map(SEED_PLAYLISTS.map((p) => [p.id, p]));
     const SECTIONS_BY_ID = new Map(SEED_SECTIONS.map((s) => [s.id, s]));
+    const PREACHERS_BY_ID = new Map(SEED_PREACHERS.map((p) => [p.id, p]));
 
     // The expected shape is transcribed from the seed data by hand (NOT by
     // calling the service), so a change in HOW the graph is loaded must keep
@@ -1621,6 +1868,36 @@ describe('SermonService', () => {
       const playlist = PLAYLISTS_BY_ID.get(playlistId);
       return { id: playlist.id, title: playlist.title };
     };
+
+    const sortPreachers = (preacherIds: string[]): string[] =>
+      [...new Set(preacherIds)].sort((a, b) => {
+        const left = PREACHERS_BY_ID.get(a);
+        const right = PREACHERS_BY_ID.get(b);
+        if (left.name !== right.name) {
+          return left.name < right.name ? -1 : 1;
+        }
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+
+    const expectedPreachers = (preacherIds: string[]) =>
+      sortPreachers(preacherIds).map((preacherId) => {
+        const preacher = PREACHERS_BY_ID.get(preacherId);
+        return { id: preacher.id, name: preacher.name, avatar: null };
+      });
+
+    const expectedSermonPreachers = (sermonId: string) =>
+      expectedPreachers(
+        SEED_SERMON_PREACHER_JOINS.filter(
+          (join) => join.sermonId === sermonId,
+        ).map((join) => join.preacherId),
+      );
+
+    const expectedPlaylistPreachers = (playlistId: string) =>
+      expectedPreachers(
+        SEED_PLAYLIST_PREACHER_JOINS.filter(
+          (join) => join.playlistId === playlistId,
+        ).map((join) => join.preacherId),
+      );
 
     const expectedSection = (sectionId: string) => {
       const section = SECTIONS_BY_ID.get(sectionId);
@@ -1655,6 +1932,7 @@ describe('SermonService', () => {
         chapter: sermon.chapter,
         verse: sermon.verse,
         duration: sermon.duration,
+        preachers: expectedSermonPreachers(sermonId),
         position,
         playlists: SEED_PLAYLIST_SERMON_JOINS.filter(
           (join) => join.sermonId === sermonId,
@@ -1672,6 +1950,8 @@ describe('SermonService', () => {
         description: playlist.description,
         artwork: playlist.artwork,
         cover: null,
+        durationSeconds: playlist.durationSeconds,
+        preachers: expectedPlaylistPreachers(playlistId),
         sections: SEED_SECTION_PLAYLIST_JOINS.filter(
           (join) => join.playlistId === playlistId,
         )
@@ -1702,6 +1982,7 @@ describe('SermonService', () => {
         chapter: sermon.chapter,
         verse: sermon.verse,
         duration: sermon.duration,
+        preachers: expectedSermonPreachers(sermonId),
         playlists: SEED_PLAYLIST_SERMON_JOINS.filter(
           (join) => join.sermonId === sermonId,
         )
@@ -1711,13 +1992,39 @@ describe('SermonService', () => {
       };
     };
 
+    const seedSermonPreacherLoads = (sermonIds: string[]): SermonEntity[] =>
+      sermonIds.map(
+        (sermonId) =>
+          ({
+            id: sermonId,
+            preacherJoins: SEED_SERMON_PREACHER_JOINS.filter(
+              (join) => join.sermonId === sermonId,
+            ).map((join) => ({
+              sermonId,
+              preacherId: join.preacherId,
+              preacher: PREACHERS_BY_ID.get(join.preacherId),
+            })),
+          }) as unknown as SermonEntity,
+      );
+
     const seedSermonEntity = (sermonId: string): SermonEntity => {
       const seed = SERMONS_BY_ID.get(sermonId);
-      return { ...seed, playlistJoins: [] };
+      return { ...seed, playlistJoins: [], preacherJoins: [] };
     };
     const seedPlaylistEntity = (playlistId: string): PlaylistEntity => {
       const seed = PLAYLISTS_BY_ID.get(playlistId);
-      return { ...seed, sectionJoins: [], sermonJoins: [] };
+      return {
+        ...seed,
+        sectionJoins: [],
+        sermonJoins: [],
+        preacherJoins: SEED_PLAYLIST_PREACHER_JOINS.filter(
+          (join) => join.playlistId === playlistId,
+        ).map((join) => ({
+          playlistId,
+          preacherId: join.preacherId,
+          preacher: PREACHERS_BY_ID.get(join.preacherId),
+        })) as PlaylistEntity['preacherJoins'],
+      };
     };
     const seedSectionEntity = (sectionId: string): SectionEntity => {
       const seed = SECTIONS_BY_ID.get(sectionId);
@@ -1764,6 +2071,7 @@ describe('SermonService', () => {
       playlists: PlaylistEntity[];
       playlistSermonJoins: PlaylistSermonJoinEntity[];
       deepSermons: SermonEntity[];
+      preacherSermons?: SermonEntity[];
       nestedPlaylistJoins: PlaylistSermonJoinEntity[];
       nestedPlaylists: PlaylistEntity[];
       sectionJoins: SectionPlaylistJoinEntity[];
@@ -1773,7 +2081,12 @@ describe('SermonService', () => {
       pageBuilder.getMany.mockResolvedValue(options.pageSermons);
       pageBuilder.getCount.mockResolvedValue(options.count);
       sermonRepository.createQueryBuilder.mockReturnValue(pageBuilder);
-      sermonRepository.find.mockResolvedValue(options.deepSermons);
+      // First find loads preacher joins for every involved sermon; the second
+      // (only when off-page sermons exist) hydrates the deep sermons.
+      sermonRepository.find.mockReset();
+      sermonRepository.find
+        .mockResolvedValueOnce(options.preacherSermons ?? [])
+        .mockResolvedValueOnce(options.deepSermons);
 
       // Captured in creation order so tests can assert the SQL ORDER BY of each
       // join query — the mocked rows are pre-sorted in JS, so the response
@@ -1817,6 +2130,13 @@ describe('SermonService', () => {
         playlists: SEED_PLAYLISTS.map((seed) => seedPlaylistEntity(seed.id)),
         playlistSermonJoins: allPlaylistSermonJoins(),
         deepSermons: [],
+        preacherSermons: seedSermonPreacherLoads([
+          'sermon-1',
+          'sermon-2',
+          'sermon-3',
+          'sermon-4',
+          'sermon-5',
+        ]),
         nestedPlaylistJoins: [],
         nestedPlaylists: SEED_PLAYLISTS.map((seed) =>
           seedPlaylistEntity(seed.id),
@@ -1866,6 +2186,13 @@ describe('SermonService', () => {
           .sort((a, b) => a.position - b.position)
           .map(seedPlaylistSermonJoin),
         deepSermons: ['sermon-3', 'sermon-4', 'sermon-5'].map(seedSermonEntity),
+        preacherSermons: seedSermonPreacherLoads([
+          'sermon-1',
+          'sermon-2',
+          'sermon-3',
+          'sermon-4',
+          'sermon-5',
+        ]),
         nestedPlaylistJoins: allPlaylistSermonJoins(),
         nestedPlaylists: SEED_PLAYLISTS.map((seed) =>
           seedPlaylistEntity(seed.id),

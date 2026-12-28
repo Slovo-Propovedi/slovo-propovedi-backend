@@ -26,6 +26,7 @@ import {
   resolveArtwork,
   toNullableCoverResponse,
 } from 'src/covers/cover.mapper';
+import { distinctPreachers } from 'src/preacher/preacher.mapper';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
 // below encodes the same nested relation graph. `cover` is a single-valued
@@ -34,10 +35,12 @@ const SECTION_RELATIONS = {
   playlistJoins: {
     playlist: {
       cover: true,
+      preacherJoins: { preacher: { cover: true } },
       sectionJoins: { section: true },
       sermonJoins: {
         sermon: {
           cover: true,
+          preacherJoins: { preacher: { cover: true } },
           playlistJoins: { playlist: true },
         },
       },
@@ -47,14 +50,19 @@ const SECTION_RELATIONS = {
 
 // DB-level ordering for every relation path the normalize functions expose.
 // Sections by global position, then their playlist joins, then each nested
-// playlist's own section/sermon joins — so no in-memory re-sorting is needed.
+// playlist's preachers (name/id) and section/sermon joins — so no in-memory
+// re-sorting is needed.
 const SECTION_ORDER = {
   position: 'ASC',
   playlistJoins: {
     position: 'ASC',
     playlist: {
+      preacherJoins: { preacher: { name: 'ASC' } },
       sectionJoins: { position: 'ASC' },
-      sermonJoins: { position: 'ASC' },
+      sermonJoins: {
+        position: 'ASC',
+        sermon: { preacherJoins: { preacher: { name: 'ASC' } } },
+      },
     },
   },
 } as const;
@@ -420,6 +428,10 @@ export class SectionService {
       description: playlist.description,
       artwork: resolveArtwork(playlist.artwork, cover),
       cover,
+      durationSeconds: playlist.durationSeconds ?? null,
+      preachers: distinctPreachers(playlist.preacherJoins, (fileName) =>
+        this.minioService.buildFileUrl(fileName),
+      ),
       position: join.position,
       sections: sectionJoins.map((sectionJoin) => ({
         id: sectionJoin.section.id,
@@ -441,6 +453,10 @@ export class SectionService {
           chapter: sermonJoin.sermon.chapter,
           verse: sermonJoin.sermon.verse,
           duration: sermonJoin.sermon.duration ?? null,
+          preachers: distinctPreachers(
+            sermonJoin.sermon.preacherJoins,
+            (fileName) => this.minioService.buildFileUrl(fileName),
+          ),
           position: sermonJoin.position,
           playlists: (sermonJoin.sermon.playlistJoins ?? []).map(
             (playlistJoin) => ({

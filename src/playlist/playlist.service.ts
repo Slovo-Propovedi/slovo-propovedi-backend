@@ -29,6 +29,7 @@ import {
   resolveArtwork,
   toNullableCoverResponse,
 } from 'src/covers/cover.mapper';
+import { distinctPreachers } from 'src/preacher/preacher.mapper';
 import { MinioService } from 'src/minio/minio.service';
 
 // TypeORM 1.0 dropped the string-array form of `relations`; the object form
@@ -36,9 +37,11 @@ import { MinioService } from 'src/minio/minio.service';
 // ManyToOne on every level that embeds a cover in the response.
 const PLAYLIST_RELATIONS = {
   cover: true,
+  preacherJoins: { preacher: { cover: true } },
   sermonJoins: {
     sermon: {
       cover: true,
+      preacherJoins: { preacher: { cover: true } },
       playlistJoins: { playlist: true },
     },
   },
@@ -46,14 +49,18 @@ const PLAYLIST_RELATIONS = {
 };
 
 // DB-level ordering for every relation path the normalize function exposes —
-// sermon and section joins are both ordered by position, so no in-memory
+// preachers by name/id, sermon and section joins by position, so no in-memory
 // re-sorting is needed. The parent playlist rows are ordered by createdAt
 // (property name — TypeORM order keys are entity properties, not columns),
 // then id DESC as the deterministic tiebreaker (the same pair as sort=date).
 const PLAYLIST_ORDER = {
   createdAt: 'DESC',
   id: 'DESC',
-  sermonJoins: { position: 'ASC' },
+  preacherJoins: { preacher: { name: 'ASC' } },
+  sermonJoins: {
+    position: 'ASC',
+    sermon: { preacherJoins: { preacher: { name: 'ASC' } } },
+  },
   sectionJoins: { position: 'ASC' },
 } as const;
 
@@ -449,9 +456,15 @@ export class PlaylistService {
     const queryBuilder = this.playlistRepository
       .createQueryBuilder('playlist')
       .leftJoinAndSelect('playlist.cover', 'cover')
+      .leftJoinAndSelect('playlist.preacherJoins', 'playlistPreacherJoins')
+      .leftJoinAndSelect('playlistPreacherJoins.preacher', 'playlistPreacher')
+      .leftJoinAndSelect('playlistPreacher.cover', 'playlistPreacherCover')
       .leftJoinAndSelect('playlist.sermonJoins', 'sermonJoins')
       .leftJoinAndSelect('sermonJoins.sermon', 'sermons')
       .leftJoinAndSelect('sermons.cover', 'sermonCover')
+      .leftJoinAndSelect('sermons.preacherJoins', 'sermonPreacherJoins')
+      .leftJoinAndSelect('sermonPreacherJoins.preacher', 'sermonPreacher')
+      .leftJoinAndSelect('sermonPreacher.cover', 'sermonPreacherCover')
       .leftJoinAndSelect('sermons.playlistJoins', 'sermonPlaylistJoins')
       .leftJoinAndSelect('sermonPlaylistJoins.playlist', 'sermonPlaylists')
       .leftJoinAndSelect('playlist.sectionJoins', 'sectionJoins')
@@ -746,6 +759,10 @@ export class PlaylistService {
       description: p.description,
       artwork: resolveArtwork(p.artwork, cover),
       cover,
+      durationSeconds: p.durationSeconds ?? null,
+      preachers: distinctPreachers(p.preacherJoins, (fileName) =>
+        this.minioService.buildFileUrl(fileName),
+      ),
       sections: sectionJoins.map((sectionJoin) => ({
         id: sectionJoin.section.id,
         title: sectionJoin.section.title,
@@ -776,6 +793,10 @@ export class PlaylistService {
           chapter: sermonJoin.sermon.chapter,
           verse: sermonJoin.sermon.verse,
           duration: sermonJoin.sermon.duration ?? null,
+          preachers: distinctPreachers(
+            sermonJoin.sermon.preacherJoins,
+            (fileName) => this.minioService.buildFileUrl(fileName),
+          ),
           position: sermonJoin.position,
           playlists: (sermonJoin.sermon.playlistJoins ?? []).map((pj) => ({
             id: pj.playlist.id,

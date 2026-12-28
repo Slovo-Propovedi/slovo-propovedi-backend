@@ -35,7 +35,7 @@
 | `createdAt` | `created_at` | timestamptz | NOT NULL, default `now()` — дата добавления; ключ `sort=date` и keyset-курсора; сериализуется в ответ |
 | `playlistJoins` | relation | — | `@OneToMany → PlaylistSermonJoinEntity`, cascade |
 
-Сервис тянет глубокие отношения (`SERMON_RELATIONS` — до плейлистов, разделов и вложенных проповедей) и нормализует их в `NormalizedSermonResponse` (`normalizeSermonRelations` / `normalizePlaylistRelations`), сортируя join-ы по `position` на уровне БД (`SERMON_RELATION_ORDER`). Так делает `findOne`; `findAll` собирает тот же граф из линейных запросов (см. ниже) — глубокий join остался только у `findOne`.
+Сервис тянет глубокие отношения (`SERMON_RELATIONS` — до плейлистов, разделов, вложенных проповедей и `preacherJoins.preacher.cover` на каждом уровне) и нормализует их в `NormalizedSermonResponse` (`normalizeSermonRelations` / `normalizePlaylistRelations`), сортируя join-ы по `position` и проповедников по `name` на уровне БД (`SERMON_RELATION_ORDER`). Проекция проповедников — `preachers: distinctPreachers(preacherJoins, buildFileUrl)` (`src/preacher/preacher.mapper.ts`): уникальные по `id`, сортировка `name ASC`, затем `id ASC` (у `sermon_preacher` нет `position`). Так делает `findOne`; `findAll` собирает тот же граф из линейных запросов (см. ниже) — глубокий join остался только у `findOne`.
 
 ## `findAll` — полная выборка, keyset- и offset-пагинация (`sermon.service.ts`)
 
@@ -151,7 +151,7 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 
 ### Полная выборка и сборка графа (production OOM-фикс)
 
-Полная выборка (без `take`) — join-свободная страница проповедей + `assembleSermonGraph`: граф отношений собирается из ~10 ограниченных линейных запросов (page-проповеди; `playlist_sermons` по `sermonId` страницы; `playlists` по id; `playlist_sermons` по `playlistId` — включая проповеди вне страницы; недостающие проповеди; вложенные `playlist_sermons`; вложенные `playlists` проекцией `{id, title}`; `section_playlists`; `sections`) и склеивается через `Map`. Результат кормит те же `normalizeSermonRelations` / `normalizePlaylistRelations`, что и прежний join — HTTP-контракт байт-в-байт не изменился.
+Полная выборка (без `take`) — join-свободная страница проповедей + `assembleSermonGraph`: граф отношений собирается из ~12 ограниченных линейных запросов (page-проповеди; `playlist_sermons` по `sermonId` страницы; `playlists` по id с `preacherJoins.preacher.cover`; `playlist_sermons` по `playlistId` — включая проповеди вне страницы; недостающие проповеди; `preacherJoins.preacher.cover` для всех вовлечённых проповедей; вложенные `playlist_sermons`; вложенные `playlists` проекцией `{id, title}`; `section_playlists`; `sections`) и склеивается через `Map`. Результат кормит те же `normalizeSermonRelations` / `normalizePlaylistRelations`, что и прежний join — HTTP-контракт байт-в-байт не изменился.
 
 **Зачем:** прежний 8-уровневый `leftJoinAndSelect` давал декартово размножение строк и OOM-убивал контейнер (256 МБ) на `GET /sermons` без `take` при ~420 проповедях. Пик памяти теперь ограничен размером ответа (~1300 строк для 421 проповеди / 20 плейлистов / 421 связи), а не взрывом join-ов.
 
@@ -164,6 +164,14 @@ RANK_EXPRESSION = "ts_rank('{0.1,0.2,0.4,1.0}'::float4[], sermon.search_vector, 
 Ответ: `{ sermons, count, nextCursor }` — форма не изменилась. В полной выборке и offset-режиме `count` — общее число совпадений, `nextCursor: null`; в keyset-режиме `count: null`, `nextCursor` — курсор следующей страницы (или `null`).
 
 > ✅ `findAll` без `take`/`search`/`page`/`limit` отдаёт **всю** выборку (backward-compat, используется админкой при первичной загрузке). Поиск применён во **всех** путях.
+
+## `findAllByPreacher` — пагинированный список проповедей проповедника
+
+`findAllByPreacher(preacherId, query)` (`sermon.service.ts`) — зеркало `findAll` по пагинации с фиксированным фильтром по проповеднику (используется `GET /preachers/:id/sermons`):
+
+- **offset** (`page`/`limit` или пустой запрос): `innerJoin sermon.preacherJoins sp WHERE sp.preacherId = :preacherId`, страница id (`DISTINCT`, `ORDER BY date_trunc('milliseconds', sermon.created_at) DESC, sermon.id DESC`), `skip`/`take` (`page ?? 1`, `limit ?? DEFAULT_PAGE_LIMIT`), `count` — общее число проповедей проповедника по тому же join, затем `assembleSermonGraph` с сохранением порядка страницы; `nextCursor: null`.
+- **keyset** (`take` + `cursor`): тот же фильтр + условие `(date_trunc('milliseconds', sermon.created_at), sermon.id) < (:createdAt::timestamptz, :id)` по курсору `{ createdAt, id }` (те же `encodeDateCursor`/`decodeDateCursor`), `limit(take + 1)` → `nextCursor`, `count: null`.
+- Взаимоисключение `page`/`limit` и `take`/`cursor` проверяется на границе DTO (`FindSermonsQueryDto`), сервис получает только один из режимов.
 
 ## `getDistinctValues` — уникальные проповедники и книги (автодополнение)
 

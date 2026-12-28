@@ -13,6 +13,7 @@ import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist
 import { MinioService } from 'src/minio/minio.service';
 import { CoversService } from 'src/covers/covers.service';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
+import { PreacherEntity } from 'src/preacher/entities/preacher.entity';
 
 // These tests drive the REAL service normalizers and then parse the result
 // through the GENERATED response schemas. Unit tests on the service specs
@@ -24,6 +25,7 @@ const SERMON_CREATED = new Date('2026-10-23T12:34:56.789Z');
 const PLAYLIST_CREATED = new Date('2026-10-20T09:00:00.000Z');
 const NESTED_SERMON_CREATED = new Date('2026-10-19T08:00:00.000Z');
 const COVER_CREATED = new Date('2026-10-18T07:00:00.000Z');
+const PREACHER_CREATED = new Date('2026-10-17T06:00:00.000Z');
 
 const cover = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -34,6 +36,20 @@ const cover = {
   blurhash: 'blurhash',
   createdAt: COVER_CREATED,
 } as CoverEntity;
+
+const preacher = {
+  id: '00000000-0000-4000-8000-000000000002',
+  name: 'Иоанн',
+  cover,
+  createdAt: PREACHER_CREATED,
+} as PreacherEntity;
+
+const preacherWithoutCover = {
+  id: '00000000-0000-4000-8000-000000000003',
+  name: 'Антоний',
+  cover: null,
+  createdAt: PREACHER_CREATED,
+} as PreacherEntity;
 
 const section = {
   id: 'section-1',
@@ -62,7 +78,14 @@ const nestedSermon = {
   chapter: null,
   verse: null,
   createdAt: NESTED_SERMON_CREATED,
-} as SermonEntity;
+  preacherJoins: [
+    {
+      sermonId: 'sermon-2',
+      preacherId: preacherWithoutCover.id,
+      preacher: preacherWithoutCover,
+    },
+  ],
+} as unknown as SermonEntity;
 
 const pageSermon = {
   id: 'sermon-1',
@@ -78,7 +101,14 @@ const pageSermon = {
   chapter: null,
   verse: null,
   createdAt: SERMON_CREATED,
-} as SermonEntity;
+  preacherJoins: [
+    {
+      sermonId: 'sermon-1',
+      preacherId: preacher.id,
+      preacher,
+    },
+  ],
+} as unknown as SermonEntity;
 
 const playlist = {
   id: 'playlist-1',
@@ -86,8 +116,16 @@ const playlist = {
   description: 'Описание плейлиста',
   artwork: 'artwork-p',
   cover,
+  durationSeconds: 3600,
+  preacherJoins: [
+    {
+      playlistId: 'playlist-1',
+      preacherId: preacher.id,
+      preacher,
+    },
+  ],
   createdAt: PLAYLIST_CREATED,
-} as PlaylistEntity;
+} as unknown as PlaylistEntity;
 
 // The fully hydrated graph the deep-relation findOne returns for POST
 // /sermons and GET /sermons/:id: sermon → playlist → sections + sermons.
@@ -280,7 +318,9 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
       ]),
     );
     sectionRepository.find.mockResolvedValue([section]);
-    sermonRepository.find.mockResolvedValue([nestedSermon]);
+    sermonRepository.find
+      .mockResolvedValueOnce([pageSermon, nestedSermon])
+      .mockResolvedValueOnce([nestedSermon]);
 
     const result = await service.findAll();
     const parsed = SermonControllerFindAllResponse.parse(result);
@@ -299,6 +339,24 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
     expect(parsed.sermons[0].playlists[0].sections[0].title).toBe(
       section.title,
     );
+    expect(parsed.sermons[0].preachers).toEqual([
+      {
+        id: preacher.id,
+        name: preacher.name,
+        avatar: 'https://files.test/files/cover.jpg',
+      },
+    ]);
+    expect(parsed.sermons[0].playlists[0].durationSeconds).toBe(3600);
+    expect(parsed.sermons[0].playlists[0].preachers).toEqual([
+      {
+        id: preacher.id,
+        name: preacher.name,
+        avatar: 'https://files.test/files/cover.jpg',
+      },
+    ]);
+    expect(parsed.sermons[0].playlists[0].sermons[1].preachers).toEqual([
+      { id: preacherWithoutCover.id, name: 'Антоний', avatar: null },
+    ]);
   });
 
   it('POST /sermons response satisfies the generated strict schema, including nested createdAt', async () => {
@@ -324,5 +382,11 @@ describe('SermonService serializer compatibility (generated schemas)', () => {
     expect(parsed.playlists[0].artwork).toBe(
       'https://files.test/files/cover.jpg',
     );
+    expect(parsed.preachers[0].avatar).toBe(
+      'https://files.test/files/cover.jpg',
+    );
+    expect(parsed.playlists[0].durationSeconds).toBe(3600);
+    expect(parsed.playlists[0].preachers[0].id).toBe(preacher.id);
+    expect(parsed.playlists[0].sermons[1].preachers[0].avatar).toBeNull();
   });
 });
