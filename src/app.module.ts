@@ -13,6 +13,7 @@ import { PlaylistModule } from './playlist/playlist.module';
 import { MinioModule } from './minio/minio.module';
 import { ConfigModule } from '@nestjs/config';
 import { SermonModule } from './sermon/sermon.module';
+import { PreacherModule } from './preacher/preacher.module';
 import { InvidiousInstancesModule } from './invidious-instances/invidious-instances.module';
 import { FeatureFlagsModule } from './feature-flags/feature-flags.module';
 import { HealthModule } from './health/health.module';
@@ -38,6 +39,7 @@ import { PlaylistEntity } from './playlist/entities/playlist.entity';
     PlaylistModule,
     TypeOrmModule,
     SermonModule,
+    PreacherModule,
     InvidiousInstancesModule,
     FeatureFlagsModule,
     MinioModule,

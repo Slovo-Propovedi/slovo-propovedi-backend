@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { PlaylistSermonJoinEntity } from 'src/playlist/entities/playlist-sermon-join.entity';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
+import { SermonPreacherJoinEntity } from 'src/preacher/entities/sermon-preacher-join.entity';
 
 @Entity('sermon')
 export class SermonEntity {
@@ -70,4 +71,7 @@ export class SermonEntity {
     cascade: true,
   })
   playlistJoins: PlaylistSermonJoinEntity[];
+
+  @OneToMany(() => SermonPreacherJoinEntity, (join) => join.sermon)
+  preacherJoins: SermonPreacherJoinEntity[];
 }

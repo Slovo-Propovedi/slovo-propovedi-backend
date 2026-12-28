@@ -11,6 +11,7 @@ import {
 import { SectionPlaylistJoinEntity } from 'src/section/entities/section-playlist-join.entity';
 import { CoverEntity } from 'src/covers/entities/cover.entity';
 import { PlaylistSermonJoinEntity } from './playlist-sermon-join.entity';
+import { PlaylistPreacherJoinEntity } from 'src/preacher/entities/playlist-preacher-join.entity';
 
 @Entity('playlist')
 export class PlaylistEntity {
@@ -35,6 +36,14 @@ export class PlaylistEntity {
   @JoinColumn({ name: 'cover_id' })
   cover?: Relation<CoverEntity> | null;
 
+  /**
+   * Stored total duration of the playlist's sermons in whole seconds. Nullable:
+   * the column stays NULL until the backfill/recompute provides a value
+   * (all-or-nothing — never a partial sum).
+   */
+  @Column({ name: 'duration_seconds', type: 'integer', nullable: true })
+  durationSeconds?: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 
@@ -47,4 +56,7 @@ export class PlaylistEntity {
     cascade: true,
   })
   sermonJoins: PlaylistSermonJoinEntity[];
+
+  @OneToMany(() => PlaylistPreacherJoinEntity, (join) => join.playlist)
+  preacherJoins: PlaylistPreacherJoinEntity[];
 }

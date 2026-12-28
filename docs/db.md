@@ -24,7 +24,7 @@
 
 ## Сущности и связи
 
-Четырнадцать сущностей загружаются по glob-шаблону (11 на диске + 3 по миграциям 021/022; файлы сущностей проповедников появляются в следующих шагах #165). Все, кроме `InvidiousInstanceEntity`, `SermonPreacherJoinEntity` и `PlaylistPreacherJoinEntity`, — с uuid-PK (`@PrimaryGeneratedColumn('uuid')`); на уровне БД default — нативный `uuidv7()` (time-ordered, PostgreSQL ≥ 18; расширение `uuid-ossp` не используется). У `InvidiousInstanceEntity` PK — автоинкрементный integer, у `SermonPreacherJoinEntity` (`sermon_id`, `preacher_id`) и `PlaylistPreacherJoinEntity` (`playlist_id`, `preacher_id`) — составной PK через `@PrimaryColumn`.
+Четырнадцать сущностей загружаются по glob-шаблону (все на диске, включая три сущности модуля `preacher` по миграциям 021/022). Все, кроме `InvidiousInstanceEntity`, `SermonPreacherJoinEntity` и `PlaylistPreacherJoinEntity`, — с uuid-PK (`@PrimaryGeneratedColumn('uuid')`); на уровне БД default — нативный `uuidv7()` (time-ordered, PostgreSQL ≥ 18; расширение `uuid-ossp` не используется). У `InvidiousInstanceEntity` PK — автоинкрементный integer, у `SermonPreacherJoinEntity` (`sermon_id`, `preacher_id`) и `PlaylistPreacherJoinEntity` (`playlist_id`, `preacher_id`) — составной PK через `@PrimaryColumn`.
 
 ### `User` — таблица `user`
 
@@ -91,7 +91,7 @@
 | `created_at` | timestamptz | NOT NULL, default `now()` (`@CreateDateColumn`) — дата добавления; ключ `sort=date` |
 | `duration_seconds` | integer | nullable — суммарная длительность проповедей плейлиста в секундах, хранимая и пересчитываемая при мутациях (migration 022); `NULL` до бэкфилла/пересчёта — all-or-nothing (никогда не частичная сумма) |
 
-Связи: `@OneToMany → SectionPlaylistJoinEntity` (`sectionJoins`, cascade), `@OneToMany → PlaylistSermonJoinEntity` (`sermonJoins`, cascade), `@OneToMany → PlaylistPreacherJoinEntity` (`preacherJoins`, см. ниже; файл сущности появится в следующих шагах #165) — в ответе проецируется в `preachers`.
+Связи: `@OneToMany → SectionPlaylistJoinEntity` (`sectionJoins`, cascade), `@OneToMany → PlaylistSermonJoinEntity` (`sermonJoins`, cascade), `@OneToMany → PlaylistPreacherJoinEntity` (`preacherJoins`, см. ниже) — в ответе проецируется в `preachers`.
 
 ### `CoverEntity` — таблица `covers`
 
@@ -123,7 +123,7 @@
 | `avatar_cover_id` | uuid | nullable, FK → `covers(id)` `ON DELETE SET NULL` (`FK_preachers_avatar_cover_id`) — аватарка через обложку |
 | `created_at` | timestamptz | NOT NULL, default `now()` (`@CreateDateColumn`) |
 
-В БД хранится только FK `avatar_cover_id` (колонки `avatar` в таблице нет); поле `avatar` (`string \| null`) в ответах — публичный URL аватарки, строящийся по `file_name` связанной записи `covers` (`null`, если аватарка не назначена). Связь с проповедями — N:M через `SermonPreacherJoinEntity` (`sermon_preacher`). Таблица и начальные связи с существующими проповедями наполняются бэкфиллом `npm run backfill-preachers` после миграции 021. Пути к файлам сущностей указаны для модуля `src/preacher/` (сами TypeORM-сущности и модуль добавляются следующими шагами #165; DDL фиксируется заранее миграцией 021).
+В БД хранится только FK `avatar_cover_id` (колонки `avatar` в таблице нет); поле `avatar` (`string \| null`) в ответах — публичный URL аватарки, строящийся по `file_name` связанной записи `covers` (`null`, если аватарка не назначена). Связь с проповедями — N:M через `SermonPreacherJoinEntity` (`sermon_preacher`). Таблица и начальные связи с существующими проповедями наполняются бэкфиллом `npm run backfill-preachers` после миграции 021. Модуль `src/preacher/` реализует сущности и CRUD/search (см. [`modules/preacher.md`](./modules/preacher.md)); DDL фиксируется миграцией 021.
 
 ### `SermonPreacherJoinEntity` — таблица `sermon_preacher`
 
@@ -138,7 +138,7 @@
 
 ### `PlaylistPreacherJoinEntity` — таблица `playlist_preacher`
 
-`src/preacher/entities/playlist-preacher-join.entity.ts` (файл появится в следующих шагах #165). Join «плейлист ↔ проповедник» (M2M) без порядка следования; хранимый агрегат проповедников плейлиста (migration 022).
+`src/preacher/entities/playlist-preacher-join.entity.ts`. Join «плейлист ↔ проповедник» (M2M) без порядка следования; хранимый агрегат проповедников плейлиста (migration 022).
 
 | Колонка | Тип | Ограничения |
 |---------|-----|-------------|
