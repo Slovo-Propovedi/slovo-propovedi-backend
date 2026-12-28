@@ -19,6 +19,7 @@ const run = (command) => execSync(command, { stdio: 'inherit' })
 
 const CHANGELOG_PATH = 'CHANGELOG.md'
 const PACKAGE_PATH = 'package.json'
+const PACKAGE_LOCK_PATH = 'package-lock.json'
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/
 const VERSION_KEYWORDS = ['patch', 'minor', 'major']
 const CONVENTIONAL_SUBJECT_PATTERN = /^(feat|fix|perf|refactor|docs|ci|build|chore|style|test|revert)(\([^)]+\))?(!)?: (.+)$/
@@ -213,6 +214,7 @@ if (isDryRun) {
   log('\n── DRY RUN (no files will be modified) ──', YELLOW)
   log(`Target version: ${currentVersion} → ${newVersion}`)
   log(`Release date: ${releaseDate}`)
+  log('Version files that WOULD be updated: package.json, package-lock.json')
   log('Changelog section that WOULD be added:\n')
   console.log(releaseSection)
   log('Commit message that WOULD be created:', YELLOW)
@@ -226,12 +228,25 @@ if (isDryRun) {
 // --- Real run: write version files, commit, tag locally (never push) ---
 packageJson.version = newVersion
 writeFileSync(PACKAGE_PATH, `${JSON.stringify(packageJson, null, 2)}\n`)
+
+try {
+  const lock = JSON.parse(readFileSync(PACKAGE_LOCK_PATH, 'utf-8'))
+  lock.version = newVersion
+  if (lock.packages && lock.packages['']) {
+    lock.packages[''].version = newVersion
+  }
+  writeFileSync(PACKAGE_LOCK_PATH, `${JSON.stringify(lock, null, 2)}\n`)
+  log(`✓ Updated ${PACKAGE_LOCK_PATH}`, GREEN)
+} catch (error) {
+  log(`⚠ Could not update ${PACKAGE_LOCK_PATH}: ${error.message}. Continuing (lockfile will resync on next install).`, YELLOW)
+}
+
 writeFileSync(CHANGELOG_PATH, insertReleaseSection(changelog, releaseSection))
 log('✓ Updated package.json', GREEN)
 log(`✓ Updated ${CHANGELOG_PATH}`, GREEN)
 
-log('\n→ Staging version files (package.json, CHANGELOG.md)...', YELLOW)
-run('git add package.json CHANGELOG.md')
+log('\n→ Staging version files (package.json, package-lock.json, CHANGELOG.md)...', YELLOW)
+run('git add package.json package-lock.json CHANGELOG.md')
 
 log('→ Committing (skipping hooks)...', YELLOW)
 run(`git commit --no-verify -s -m "chore: bump version to ${newVersion}"`)
