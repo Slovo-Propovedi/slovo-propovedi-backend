@@ -2,6 +2,29 @@
 
 All notable changes are auto-generated from [conventional commits](https://www.conventionalcommits.org/) at release time via `npm run bump-version`.
 
+## [0.25.0] - 2026-12-28
+
+### Features
+- backfill-preachers with playlist aggregate recalc (#165)
+- aggregate recalc hooks for playlist/preacher mutations (#165)
+- preacherIds sync + stored playlist aggregate maintenance (#165)
+- preacher sermons endpoint + preachers projections (#165)
+- preacher module — entity, CRUD and search (#165)
+- stored playlist aggregates — duration_seconds + playlist_preacher (migration 022, #165)
+- regenerate validation schemas from published spec 0.27.0 (#165)
+- preachers and sermon_preacher tables (migration 021, #165)
+- generate preacher contract schemas (spec 0.26.1, #165)
+
+### Bug Fixes
+- ignore .opencode changes in bump-version dirty check
+- review fixes — SERIALIZABLE remove, own findSermons response DTO, ordering nits (#165)
+- backfill retry/backoff and full-scan duration option (#165)
+
+### Maintenance
+- bump package-lock.json version in bump-version script
+- update packages
+- replace pinned ubuntu runs-on with ubuntu-latest
+
 ## [0.24.0] - 2026-12-25
 
 ### Features
